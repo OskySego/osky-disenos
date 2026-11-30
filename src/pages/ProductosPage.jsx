@@ -1,6 +1,8 @@
 import { Link } from 'react-router-dom';
 import { ItemListContainer } from '../components/ItemListContainer';
-// Este componente usa las rutas reales de App.jsx: /productos y /contacto.
+
+// Vista de catálogo ("/productos"). Mantiene la cabecera y el pie de Layout.jsx
+// y delega toda la consulta a Firestore, filtros y grilla a ItemListContainer.
 export const ProductosPage = () => {
   return (
     <div className="catalogo-premium">
@@ -24,6 +26,8 @@ export const ProductosPage = () => {
               comunique mejor y genere confianza.
             </p>
 
+            {/* Enlace ancla interno hacia #catalogo-listado (definido en ItemListContainer)
+                y navegación de React Router hacia /contacto */}
             <div className="catalogo-hero__acciones">
               <a className="catalogo-boton catalogo-boton--principal" href="#catalogo-listado">
                 Explorar servicios <span aria-hidden="true">↗</span>
@@ -40,6 +44,8 @@ export const ProductosPage = () => {
             </div>
           </div>
 
+          {/* Elemento visual decorativo: alt vacío para que lectores de pantalla no lo lean
+              como contenido relevante. Si no carga el .webp, cae en el SVG del logo. */}
           <div className="catalogo-hero__visual" aria-hidden="true">
             <div className="catalogo-hero__aro catalogo-hero__aro--externo" />
             <div className="catalogo-hero__aro catalogo-hero__aro--interno" />

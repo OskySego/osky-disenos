@@ -5,6 +5,8 @@ import { CartWidget } from './CartWidget';
 import { CartContext } from '../context/CartContext';
 import '../css/HeaderPremium.css';
 
+// Encabezado principal del sitio: incluye logo, navegación, acceso a pantalla completa,
+// widget del carrito y notificaciones toast globales del carrito.
 export const Header = () => {
   const { mensajeToast } = useContext(CartContext);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -13,6 +15,8 @@ export const Header = () => {
 
   const cerrarMenu = () => setMenuOpen(false);
 
+  // Sincroniza el estado "isFullscreen" si el usuario entra o sale de pantalla completa
+  // con la tecla F11 / Esc del navegador y no solo desde el botón.
   useEffect(() => {
     const syncFullscreen = () => setIsFullscreen(Boolean(document.fullscreenElement));
     document.addEventListener('fullscreenchange', syncFullscreen);
@@ -25,6 +29,8 @@ export const Header = () => {
 
     const overflowAnterior = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+    // Si el menú se abre sin enlaces focuseables o el id "#osky-menu-principal" no coincide
+    // con el contenedor de NavBar, el foco inicial o el atrapado de Tab no encontrarán los links.
     const primerEnlace = document.querySelector('#osky-menu-principal a');
     primerEnlace?.focus();
 
@@ -72,7 +78,7 @@ export const Header = () => {
     };
   }, [menuOpen]);
 
-  // Al volver al tamaño de escritorio, liberar el menú y el scroll del fondo.
+  // Al volver al tamaño de escritorio (>= 1161px), libera el menú y restaura el scroll del fondo.
   useEffect(() => {
     const media = window.matchMedia('(min-width: 1161px)');
     const alCambiarTamano = (evento) => {
@@ -82,6 +88,8 @@ export const Header = () => {
     return () => media.removeEventListener('change', alCambiarTamano);
   }, []);
 
+  // Alterna pantalla completa en el elemento raíz; puede fallar si el navegador
+  // o un iframe restringe la Fullscreen API por permisos.
   const toggleFullscreen = async () => {
     try {
       if (document.fullscreenElement) {
@@ -100,6 +108,7 @@ export const Header = () => {
         Saltar al contenido principal
       </a>
       <div className="osky-header-inner">
+        {/* alt="" en la imagen porque el enlace ya tiene aria-label descriptivo y wordmark */}
         <Link
           to="/"
           className="header-logo-container"
@@ -118,6 +127,8 @@ export const Header = () => {
           </span>
         </Link>
 
+        {/* Backdrop clickeable para cerrar el menú al tocar fuera; tabIndex={-1} para
+            que no interrumpa la navegación por teclado */}
         {menuOpen && (
           <button
             className="osky-menu-backdrop"
@@ -159,6 +170,7 @@ export const Header = () => {
         </button>
       </div>
 
+      {/* Aviso visual de feedback al agregar/limitar ítems en el carrito */}
       {mensajeToast && (
         <div className="toast-notification" role="status" aria-live="polite">
           <span>{mensajeToast}</span>

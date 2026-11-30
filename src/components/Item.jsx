@@ -4,6 +4,8 @@ import { CartContext } from '../context/CartContext';
 
 const IMAGEN_POR_DEFECTO = '/img/Logo_for_Osky_Diseños.svg';
 
+// Normaliza rutas de imagen relativas (agregando "/" inicial y quitando "./" si viene)
+// y conserva URLs http/https o data:image/; si está vacía, cae en el logo por defecto.
 const resolverImagen = (ruta) => {
   const limpia = typeof ruta === 'string' ? ruta.trim() : '';
   if (!limpia) return IMAGEN_POR_DEFECTO;
@@ -18,6 +20,9 @@ const formatoPrecio = new Intl.NumberFormat('es-AR', {
   maximumFractionDigits: 0,
 });
 
+// Tarjeta individual de un servicio o producto dentro del catálogo.
+// Si un ítem no se puede sumar al carrito, revisar su "precio" (> 0) y su "stock"
+// en Firestore (un stock <= 0 o ya alcanzado en el carrito bloquea el botón).
 export const Item = ({ item }) => {
   const { addToCart, getCantidadActual } = useContext(CartContext);
   const [agregado, setAgregado] = useState(false);
@@ -29,8 +34,11 @@ export const Item = ({ item }) => {
   const limiteAlcanzado = stockDefinido && cantidadEnCarrito >= stock;
   const precio = item.precio === '' || item.precio === undefined || item.precio === null ? NaN : Number(item.precio);
   const precioValido = Number.isFinite(precio) && precio > 0;
+  // "agregado" también bloquea un segundo clic inmediato durante 1,6 s para dar feedback visual
+  // y evitar sumas accidentales rápidas.
   const noPuedeAgregar = agotado || limiteAlcanzado || !precioValido || agregado;
 
+  // Limpia el temporizador si el componente se desmonta antes de los 1600 ms.
   useEffect(() => {
     if (!agregado) return undefined;
     const timeoutId = window.setTimeout(() => setAgregado(false), 1600);
@@ -57,6 +65,7 @@ export const Item = ({ item }) => {
     <article className="catalogo-tarjeta">
       <div className="catalogo-tarjeta__imagen">
         <span className="catalogo-tarjeta__categoria">{item.categoria || 'Osky Diseños'}</span>
+        {/* Si falla la imagen del servicio, cae en el logo por defecto una sola vez */}
         <img
           src={resolverImagen(item.imagen)}
           alt={item.nombre ? `Imagen de ${item.nombre}` : 'Servicio de Osky Diseños'}

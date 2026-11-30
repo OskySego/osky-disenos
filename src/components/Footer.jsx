@@ -5,6 +5,8 @@ import { db } from '../firebase/config';
 
 const AVATAR_POR_DEFECTO = '/img/Logo_for_Osky_Diseños.svg';
 
+// Normaliza la ruta del avatar y bloquea esquemas peligrosos (data:/javascript:),
+// cayendo en el logo por defecto si falta o es inválido.
 const obtenerAvatar = (miembro) => {
   const valor = miembro.avatar || miembro.fotoURL || '';
   const ruta = typeof valor === 'string' ? valor.trim() : '';
@@ -14,7 +16,8 @@ const obtenerAvatar = (miembro) => {
   return `/${ruta}`;
 };
 
-// Los enlaces del equipo se restringen a direcciones reales de LinkedIn.
+// Valida que el enlace del equipo apunte a un dominio oficial de LinkedIn por HTTPS
+// (agrega https:// si viene como "www.linkedin.com/..." y descarta otros hosts/esquemas).
 const obtenerLinkedIn = (valor) => {
   if (typeof valor !== 'string' || !valor.trim()) return null;
   try {
@@ -30,6 +33,9 @@ const obtenerLinkedIn = (valor) => {
 export const Footer = () => {
   const [teamMembers, setTeamMembers] = useState([]);
 
+  // Lee la colección "equipo" en Firestore al montar. Si la sección del equipo no se muestra,
+  // revisar que existan documentos con "nombre" no vacío y reglas de lectura públicas en Firestore
+  // (match /equipo/{integranteId} con allow read: if true).
   useEffect(() => {
     let activo = true;
     getDocs(collection(db, 'equipo'))
@@ -84,6 +90,7 @@ export const Footer = () => {
         </nav>
       </section>
 
+      {/* Solo se renderiza si hay miembros cargados desde Firestore */}
       {teamMembers.length > 0 && (
         <section aria-labelledby="osky-footer-equipo-titulo">
           <h4 id="osky-footer-equipo-titulo" className="team-section-title">Nuestro Equipo</h4>
@@ -93,6 +100,7 @@ export const Footer = () => {
               return (
                 <article key={miembro.id} className="team-card">
                   <div className="team-avatar-wrapper">
+                    {/* Si falla la foto del miembro, cae en el logo por defecto una sola vez */}
                     <img
                       src={obtenerAvatar(miembro)}
                       alt={`Foto de ${miembro.nombre}`}

@@ -18,6 +18,8 @@ const moneda = new Intl.NumberFormat('es-AR', {
   maximumFractionDigits: 0,
 });
 
+// Solo permite redirigir a URLs HTTPS de dominios oficiales de Mercado Pago
+// para evitar redirecciones abiertas hacia sitios externos.
 const esURLMercadoPago = (valor) => {
   try {
     const url = new URL(valor);
@@ -29,6 +31,7 @@ const esURLMercadoPago = (valor) => {
   }
 };
 
+// Estilos encapsulados para el bloque final de acciones en el resumen del carrito.
 const Seccion = styled.section`
   box-sizing: border-box;
   display: flex;
@@ -145,9 +148,12 @@ const Seccion = styled.section`
   :is(a, button, summary):focus-visible { outline: 2px solid #ccff00; outline-offset: 3px; }
 `;
 
-/** Acciones separadas: nunca anidar GuardarSolicitud dentro del enlace de WhatsApp. */
+// Mantiene separadas las acciones de pago, WhatsApp y guardado para no anidar
+// controles interactivos ni componentes dentro del enlace de WhatsApp.
 export const CheckoutFinal = ({ cart = [], codigoCupon = '', whatsappHref, totalEstimado }) => {
   const { user } = useAuth();
+  // Si el botón de Mercado Pago no se ve en el navegador, revisar que VITE_MP_SHOW_BUTTON
+  // valga 'true' en el entorno donde se compiló la app.
   const pagoHabilitado = import.meta.env.VITE_MP_SHOW_BUTTON === 'true';
   const [procesando, setProcesando] = useState(false);
   const [error, setError] = useState('');
@@ -155,12 +161,18 @@ export const CheckoutFinal = ({ cart = [], codigoCupon = '', whatsappHref, total
   const [checkoutKey, setCheckoutKey] = useState(() => crypto.randomUUID());
   const [firmaIntento, setFirmaIntento] = useState('');
 
+  // Identifica el estado exacto de ítems y cupón; si el usuario modifica algo después
+  // de preparar el pago, "pagoPreparado" pasa a false para invalidar el importe previo.
   const firma = JSON.stringify({
     items: cart.map((producto) => [String(producto.id), Number(producto.quantity)]),
     codigoCupon,
   });
   const pagoPreparado = pendiente?.firma === firma;
 
+  // Solicita al backend (/api/crear-preferencia) que calcule el importe final
+  // (con precios, ofertas, cupón y stock del servidor) y genere el enlace de pago.
+  // Si falla acá, revisar la ruta /api/crear-preferencia en Vercel, las variables de entorno
+  // o que el usuario esté autenticado.
   const prepararPago = async () => {
     if (!pagoHabilitado || !user || procesando || cart.length === 0) return;
     setProcesando(true);
@@ -168,7 +180,8 @@ export const CheckoutFinal = ({ cart = [], codigoCupon = '', whatsappHref, total
     setPendiente(null);
     try {
       const token = await user.getIdToken();
-      // Un cambio de cantidades o cupón exige una nueva clave de checkout.
+      // Si cambió la selección respecto al intento anterior, genera una nueva checkoutKey
+      // para no reutilizar la clave de otro pedido.
       const claveActual = firmaIntento === firma ? checkoutKey : crypto.randomUUID();
       if (firmaIntento !== firma) {
         setFirmaIntento(firma);
@@ -194,6 +207,8 @@ export const CheckoutFinal = ({ cart = [], codigoCupon = '', whatsappHref, total
       if (!esURLMercadoPago(datos.url) || !Number.isSafeInteger(datos.total) || datos.total <= 0) {
         throw new Error('El servidor devolvió datos de pago inválidos.');
       }
+      // Guarda la preferencia y exige confirmación explícita del usuario mostrando el total
+      // calculado por el servidor antes de redirigir a Mercado Pago.
       setPendiente({ ...datos, firma });
     } catch (err) {
       setError(err.message || 'No fue posible preparar el pago.');
@@ -213,6 +228,8 @@ export const CheckoutFinal = ({ cart = [], codigoCupon = '', whatsappHref, total
     <Seccion aria-label="Finalizar pedido">
       <p className="cf-etiqueta">Osky Diseños · Finalizar pedido</p>
 
+      {/* Cuatro estados posibles del bloque de pago: deshabilitado por env, sin sesión,
+          importe listo para confirmar o botón inicial para consultar al servidor */}
       {!pagoHabilitado ? (
         <>
           <button className="cf-pago" type="button" disabled title="Pago online en configuración">

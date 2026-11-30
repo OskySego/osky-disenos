@@ -3,8 +3,11 @@ import { collection, getDocs } from 'firebase/firestore';
 import { db } from '../firebase/config';
 import { Item } from './Item';
 
+// Límite inicial de tarjetas visibles para no saturar la vista de golpe;
+// se amplía en bloques de este mismo valor al tocar "Mostrar más servicios".
 const CANTIDAD_INICIAL = 9;
 
+// Quita tildes y pasa a minúsculas para que buscar "diseno" o "diseño" funcione igual.
 const normalizarTexto = (valor) => String(valor ?? '')
   .normalize('NFD')
   .replace(/[\u0300-\u036f]/g, '')
@@ -13,20 +16,25 @@ const normalizarTexto = (valor) => String(valor ?? '')
 const nombreCategoria = (producto) =>
   String(producto.categoria ?? '').trim() || 'Sin categoría';
 
+// Si no hay campo stock definido o está vacío, se asume servicio disponible
+// para no ocultar trabajos a pedido sin cupo numérico fijo.
 const tieneDisponibilidad = (producto) => {
   if (producto.stock === null || producto.stock === undefined || producto.stock === '') {
-    return true; // Un servicio sin cupos definidos no se marca como agotado.
+    return true;
   }
   const stock = Number(producto.stock);
   return !Number.isFinite(stock) || stock > 0;
 };
 
+// Devuelve null cuando el precio no es numérico para poder mandar esos ítems
+// al final al ordenar por menor/mayor precio en vez de mezclarlos con NaN.
 const precioNumerico = (producto) => {
   if (producto.precio === '' || producto.precio === null || producto.precio === undefined) return null;
   const valor = Number(producto.precio);
   return Number.isFinite(valor) ? valor : null;
 };
 
+// Consulta todos los documentos de la colección "productos" en Firestore y anexa su id.
 const obtenerProductos = async () => {
   const respuesta = await getDocs(collection(db, 'productos'));
   return respuesta.docs.map((documento) => ({
@@ -45,10 +53,8 @@ export const ItemListContainer = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  // Carga el catálogo completo para que la búsqueda contemple todos los servicios.
-  // Es adecuado para catálogos pequeños o medianos; para miles de registros,
-  // conviene pasar a búsqueda indexada en servidor.
-  // Solo se invoca desde el botón Reintentar (evento del usuario).
+  // Reintenta cargar el catálogo completo desde Firestore ("productos").
+  // Si falla, revisar reglas de lectura de Firestore o configuración de firebase/config.js.
   const cargarProductos = useCallback(async () => {
     setLoading(true);
     setError('');
@@ -62,8 +68,8 @@ export const ItemListContainer = () => {
     }
   }, []);
 
-  // La consulta inicial no actualiza estado sincrónicamente dentro del efecto.
-  // La bandera evita actualizar un componente que ya fue desmontado.
+  // Carga inicial al montar con bandera "activo" para evitar llamar setState
+  // si el usuario sale de la vista antes de que responda Firestore.
   useEffect(() => {
     let activo = true;
 
@@ -83,7 +89,8 @@ export const ItemListContainer = () => {
     return () => { activo = false; };
   }, []);
 
-  // Reiniciar la cantidad visible desde los eventos, no desde useEffect.
+  // Cada vez que cambia un filtro u orden, se resetea cantidadVisible a CANTIDAD_INICIAL
+  // para que el usuario vea desde el principio los nuevos resultados filtrados.
   const actualizarBusqueda = (valor) => {
     setBusqueda(valor);
     setCantidadVisible(CANTIDAD_INICIAL);
@@ -101,11 +108,14 @@ export const ItemListContainer = () => {
     setCantidadVisible(CANTIDAD_INICIAL);
   };
 
+  // Extrae categorías únicas sin duplicados ni vacíos y las ordena alfabéticamente.
   const categorias = useMemo(() => {
     return [...new Set(productos.map(nombreCategoria))]
       .sort((a, b) => a.localeCompare(b, 'es-AR', { sensitivity: 'base' }));
   }, [productos]);
 
+  // Aplica búsqueda en tiempo real sobre nombre/categoría/descripción, filtro de categoría,
+  // filtro de disponibilidad y ordenamiento (alfabético/numérico o por precio).
   const productosFiltrados = useMemo(() => {
     const texto = normalizarTexto(busqueda.trim());
     const filtrados = productos.filter((producto) => {
@@ -137,6 +147,7 @@ export const ItemListContainer = () => {
     return filtrados;
   }, [productos, busqueda, categoria, soloDisponibles, orden]);
 
+  // Subconjunto visible según la paginación progresiva ("Mostrar más servicios").
   const visibles = productosFiltrados.slice(0, cantidadVisible);
   const hayMas = cantidadVisible < productosFiltrados.length;
   const filtrosActivos = Boolean(busqueda.trim()) || categoria !== 'todas' || soloDisponibles || orden !== 'nombre';
@@ -164,6 +175,7 @@ export const ItemListContainer = () => {
         )}
       </div>
 
+      {/* Barra de búsqueda en tiempo real, selector de categoría y ordenamiento */}
       <div className="catalogo-filtros" role="search" aria-label="Filtros del catálogo">
         <label className="catalogo-filtros__buscar">
           <span className="catalogo-filtros__label">Buscar servicio</span>
@@ -212,6 +224,7 @@ export const ItemListContainer = () => {
         )}
       </div>
 
+      {/* Skeleton cards mientras carga el catálogo desde Firestore */}
       {loading ? (
         <div className="catalogo-cuadricula" aria-label="Cargando catálogo" role="status">
           {Array.from({ length: 6 }, (_, indice) => (
@@ -252,6 +265,7 @@ export const ItemListContainer = () => {
             </div>
           )}
 
+          {/* Paginación progresiva por bloques de CANTIDAD_INICIAL */}
           {hayMas && (
             <div className="catalogo-cargar-mas">
               <button

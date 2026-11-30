@@ -6,15 +6,17 @@ import { CartContext } from '../context/CartContext';
 import '../css/CarritoPremium.css';
 import { CheckoutFinal } from '../components/CheckoutFinal';
 
-
+// Formateador de moneda local (ARS sin decimales) para evitar repetir Intl en cada render.
 const moneda = new Intl.NumberFormat('es-AR', {
   style: 'currency',
   currency: 'ARS',
   maximumFractionDigits: 0,
 });
 
+// Si llega algo raro o no numérico, cae en 0 para no romper la vista.
 const dinero = (valor) => moneda.format(Number(valor) || 0);
 
+// Normaliza rutas de imagen y cae en el logo local si la URL viene vacía o rota.
 const obtenerImagen = (imagen) => {
   const ruta = typeof imagen === 'string' ? imagen.trim() : '';
   if (!ruta) return '/img/logo-osky.png';
@@ -38,6 +40,8 @@ export const CarritoPage = () => {
   const [validandoCupon, setValidandoCupon] = useState(false);
   const [confirmarVaciar, setConfirmarVaciar] = useState(false);
 
+  // Nota: el descuento final también se recalcula en el backend al crear la preferencia
+  // de Mercado Pago; acá es orientativo para la UI y el mensaje de WhatsApp.
   const cantidadProductos = cart.reduce((acum, item) => acum + (Number(item.quantity) || 0), 0);
   const descuentoPorcentaje = Number(cuponAplicado?.descuento) || 0;
   const descuento = (totalPrice * descuentoPorcentaje) / 100;
@@ -49,9 +53,11 @@ export const CarritoPage = () => {
     setErrorCupon('');
   };
 
+  // Consulta en Firestore la colección "cupones". Si un cupón válido no aplica,
+  // revisar que en Firestore tenga los campos "codigo" (en mayúsculas) y "activo: true".
   const aplicarCupon = async (evento) => {
     evento.preventDefault();
-    if (validandoCupon) return;
+    if (validandoCupon) return; // Evita dobles envíos si el usuario hace clic rápido.
     const codigo = codigoCupon.trim().toUpperCase();
     setErrorCupon('');
     if (!codigo) {
@@ -83,6 +89,7 @@ export const CarritoPage = () => {
 
       setCuponAplicado({ codigo, descuento: porcentaje });
     } catch (error) {
+      // Si falla acá, suele ser por reglas de Firestore o problemas de red.
       console.error('Error al consultar el cupón:', error);
       setErrorCupon('No pudimos comprobar el cupón. Probá nuevamente.');
     } finally {
@@ -90,6 +97,8 @@ export const CarritoPage = () => {
     }
   };
 
+  // Armado del texto para WhatsApp: se codifica con encodeURIComponent más abajo,
+  // así que cualquier emoji o salto de línea queda seguro en la URL.
   const mensajeProductos = cart.map((item) => {
     const cantidad = Number(item.quantity) || 1;
     const subtotal = (Number(item.precio) || 0) * cantidad;
@@ -148,6 +157,8 @@ export const CarritoPage = () => {
                   const cantidad = Number(item.quantity) || 1;
                   const precio = Number(item.precio) || 0;
                   const stock = Number(item.stock);
+                  // Solo limita el botón "+" si el producto tiene stock numérico definido
+                  // (los servicios digitales/creativos sin tope suelen venir null/undefined).
                   const hayLimite = item.stock !== null && item.stock !== undefined && item.stock !== '' && Number.isFinite(stock);
                   return (
                     <article className="osky-checkout__item" key={item.id}>
@@ -211,6 +222,7 @@ export const CarritoPage = () => {
                 <strong>{dinero(total)}</strong>
               </div>
               <p className="osky-checkout__aclaracion">El importe y el descuento quedan sujetos a la confirmación final del negocio.</p>
+              {/* Delega la creación de preferencia/solicitud y el botón de MP a CheckoutFinal */}
               <CheckoutFinal
                 cart={cart}
                 totalEstimado={total}
@@ -223,6 +235,7 @@ export const CarritoPage = () => {
         )}
       </div>
 
+      {/* Modal de confirmación para vaciar: cierra solo al hacer clic en el backdrop */}
       {confirmarVaciar && (
         <div className="osky-checkout__modal-fondo" onMouseDown={(e) => { if (e.target === e.currentTarget) setConfirmarVaciar(false); }}>
           <div className="osky-checkout__modal" role="dialog" aria-modal="true" aria-labelledby="osky-confirmar-titulo">

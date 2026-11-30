@@ -3,7 +3,7 @@ import { FiLoader } from 'react-icons/fi';
 import { collection, deleteDoc, doc, getDocs } from 'firebase/firestore';
 import { db } from '../firebase/config';
 import { FormularioProducto } from '../components/FormularioProducto';
-import "../css/GestionPage.css";
+import '../css/GestionPage.css';
 
 const moneda = new Intl.NumberFormat('es-AR', {
   style: 'currency',
@@ -11,12 +11,16 @@ const moneda = new Intl.NumberFormat('es-AR', {
   maximumFractionDigits: 0,
 });
 
+// Si el precio viene vacío o no es un número válido, muestra texto alternativo
+// en lugar de "$ NaN" o "$ 0" engañoso.
 const formatearPrecio = (valor) => {
   if (valor === '' || valor === null || valor === undefined) return 'Precio a consultar';
   const numero = Number(valor);
   return Number.isFinite(numero) ? moneda.format(numero) : 'Precio a consultar';
 };
 
+// Tolera distintos nombres de campo por si hubo cargas viejas o importaciones distintas
+// en la colección "productos" de Firestore.
 const obtenerImagen = (producto) =>
   [producto.imagen, producto.imagenUrl, producto.urlImagen, producto.imageUrl]
     .find((valor) => typeof valor === 'string' && valor.trim().length > 0);
@@ -32,6 +36,8 @@ export const GestionPage = () => {
   const [eliminando, setEliminando] = useState(false);
   const [mensaje, setMensaje] = useState(null);
 
+  // Función reutilizable para refrescar el catálogo tras crear/editar o al tocar "Actualizar".
+  // Devuelve true/false para que guardarProducto sepa si el refresco salió bien.
   const cargarProductos = useCallback(async () => {
     setLoading(true);
     setErrorCarga('');
@@ -40,6 +46,7 @@ export const GestionPage = () => {
       setProductos(respuesta.docs.map((item) => ({ ...item.data(), id: item.id })));
       return true;
     } catch (error) {
+      // Si falla acá, revisar conexión, reglas de Firestore para el rol admin o firebase/config.js.
       console.error('Error al cargar el catálogo:', error);
       setErrorCarga('No se pudo cargar el catálogo. Revisá tu conexión y volvé a intentar.');
       return false;
@@ -48,8 +55,8 @@ export const GestionPage = () => {
     }
   }, []);
 
-  // La carga inicial es asíncrona; se omiten resultados si se desmonta la página.
-  // La función cargarProductos se conserva para los botones y las acciones de gestión.
+  // Carga inicial al montar con bandera "activo" para evitar actualizar estado en un
+  // componente ya desmontado si el usuario navega rápido a otra vista.
   useEffect(() => {
     let activo = true;
     getDocs(collection(db, 'productos'))
@@ -68,6 +75,8 @@ export const GestionPage = () => {
     return () => { activo = false; };
   }, []);
 
+  // Permite cerrar el modal de confirmación con Escape, salvo mientras se está borrando
+  // para no interrumpir la petición en curso.
   useEffect(() => {
     if (!confirmarEliminar) return undefined;
     const cerrarConEscape = (evento) => {
@@ -77,12 +86,16 @@ export const GestionPage = () => {
     return () => document.removeEventListener('keydown', cerrarConEscape);
   }, [confirmarEliminar, eliminando]);
 
+  // Arma las opciones del select de categorías dinámicamente a partir de los productos cargados
+  // y ordenadas alfabéticamente en español.
   const categorias = useMemo(
     () => [...new Set(productos.map((p) => String(p.categoria || '').trim()).filter(Boolean))]
       .sort((a, b) => a.localeCompare(b, 'es')),
     [productos]
   );
 
+  // Filtrado en memoria por categoría y texto libre (nombre, categoría o descripción)
+  // usando toLocaleLowerCase('es-AR') para respetar tildes y caracteres locales.
   const productosFiltrados = useMemo(() => {
     const texto = busqueda.trim().toLocaleLowerCase('es-AR');
     return productos.filter((p) => {
@@ -104,6 +117,7 @@ export const GestionPage = () => {
     });
   };
 
+  // Callback ejecutado por FormularioProducto cuando termina de guardar en Firestore.
   const guardarProducto = async () => {
     setProductoAEditar(null);
     const actualizado = await cargarProductos();
@@ -112,6 +126,8 @@ export const GestionPage = () => {
       : { tipo: 'error', texto: 'Se completó el formulario, pero no pudimos refrescar el catálogo.' });
   };
 
+  // Elimina el documento en Firestore y actualiza el estado local sin tener que
+  // volver a leer toda la colección. Si el producto estaba abierto en edición, lo limpia.
   const eliminarProducto = async () => {
     if (!confirmarEliminar || eliminando) return;
     const { id, nombre } = confirmarEliminar;
@@ -124,6 +140,7 @@ export const GestionPage = () => {
       setConfirmarEliminar(null);
       setMensaje({ tipo: 'exito', texto: `Se eliminó «${nombre || 'el producto'}» del catálogo.` });
     } catch (error) {
+      // Si falla acá, revisar reglas de Firestore (permisos de escritura/borrado para admin).
       console.error('Error al eliminar producto:', error);
       setConfirmarEliminar(null);
       setMensaje({ tipo: 'error', texto: 'No se pudo eliminar el producto. Volvé a intentar.' });
@@ -144,7 +161,7 @@ export const GestionPage = () => {
           <a className="gestion-ver-catalogo" href="#gestion-titulo-catalogo">Ir al catálogo actual <span aria-hidden="true">↗</span></a>
         </header>
 
-        <div className="gestion-resumen" aria-label="Resumen del catálogo">
+        <section className="gestion-resumen" aria-label="Resumen del catálogo">
           <div className="gestion-resumen-card">
             <span className="gestion-resumen-icono" aria-hidden="true">▦</span>
             <div><span>Total de publicaciones</span><strong>{productos.length}</strong></div>
@@ -157,7 +174,7 @@ export const GestionPage = () => {
             <span className="gestion-resumen-icono" aria-hidden="true">✓</span>
             <div><span>Con stock o cupos</span><strong>{disponibles}</strong></div>
           </div>
-        </div>
+        </section>
 
         {mensaje && (
           <div className={`gestion-aviso gestion-aviso--${mensaje.tipo}`} role="status">
@@ -184,6 +201,8 @@ export const GestionPage = () => {
                 </button>
               )}
             </div>
+            {/* La key con productoAEditar.id fuerza a remontar el formulario limpio al cambiar
+                entre "nuevo" y distintos productos en edición */}
             <FormularioProducto
               key={productoAEditar?.id ?? 'nuevo'}
               modoEdicion={Boolean(productoAEditar)}
@@ -282,11 +301,13 @@ export const GestionPage = () => {
                 {productosFiltrados.map((producto) => {
                   const imagen = obtenerImagen(producto);
                   const cantidad = Number(producto.stock);
+                  // Distingue "0 unidades" de "sin stock numérico definido" (null/undefined/vacío)
                   const tieneCantidad = producto.stock !== undefined && producto.stock !== null && producto.stock !== '' && Number.isFinite(cantidad);
                   return (
                     <article className="gestion-item" key={producto.id}>
                       <div className="gestion-item-imagen">
                         <span aria-hidden="true">✦</span>
+                        {/* Si la imagen falla al cargar, se oculta el <img> para que quede visible el ícono de respaldo */}
                         {imagen && <img src={imagen} alt={`Imagen de ${producto.nombre || 'producto'}`} loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none'; }} />}
                       </div>
                       <div className="gestion-item-detalle">
@@ -313,6 +334,7 @@ export const GestionPage = () => {
         </section>
       </div>
 
+      {/* Modal de confirmación antes de borrar en Firestore */}
       {confirmarEliminar && (
         <div className="gestion-modal-fondo">
           <div className="gestion-modal" role="dialog" aria-modal="true" aria-labelledby="gestion-modal-titulo" aria-describedby="gestion-modal-descripcion">

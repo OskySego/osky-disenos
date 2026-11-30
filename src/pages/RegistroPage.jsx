@@ -9,6 +9,9 @@ export const RegistroPage = () => {
   const [error, setError] = useState('');
   const [cargando, setCargando] = useState(false);
 
+  // "signup" vive en AuthContext: crea el usuario en Firebase Auth y, por lo general,
+  // guarda su documento inicial (nombre, rol, etc.) en la colección "usuarios" de Firestore.
+  // Si el usuario entra a /perfil y dice que no existe su perfil, revisar ahí.
   const { signup } = useAuth();
   const navigate = useNavigate();
 
@@ -16,6 +19,7 @@ export const RegistroPage = () => {
     e.preventDefault();
     setError('');
 
+    // Firebase Auth exige al menos 6 caracteres; validar acá evita una ida innecesaria al servidor.
     if (password.length < 6) {
       setError('La contraseña debe tener al menos 6 caracteres.');
       return;
@@ -26,6 +30,8 @@ export const RegistroPage = () => {
       await signup(email, password, nombre);
       navigate('/perfil');
     } catch (err) {
+      // Mapea los códigos típicos de Firebase Auth a mensajes claros en español;
+      // para errores de red o permisos de Firestore al crear el perfil, cae en el "else".
       if (err.code === 'auth/email-already-in-use') {
         setError('Este correo electrónico ya está registrado. Probá iniciar sesión.');
       } else if (err.code === 'auth/invalid-email') {
@@ -60,6 +66,7 @@ export const RegistroPage = () => {
             <input id="reg-pass" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required placeholder="••••••" />
           </div>
 
+          {/* Bloqueado mientras "cargando" es true para evitar crear cuentas duplicadas por doble clic */}
           <button type="submit" className="cta-button main-cta" disabled={cargando} style={{ width: '100%' }}>
             {cargando ? 'Registrando...' : 'Registrarme'}
           </button>

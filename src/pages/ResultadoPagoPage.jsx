@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { doc, onSnapshot } from 'firebase/firestore';
 import styled from 'styled-components';
 import { db } from '../firebase/config';
 import { useAuth } from '../context/AuthContext';
+import { useCart } from '../context/CartContext';
 
+// Estilos encapsulados para la pantalla de retorno tras pasar por Mercado Pago.
 const Vista = styled.section`
   min-height:70vh; padding:75px 20px; background:radial-gradient(ellipse at top,#351252,#1e0b36);
   color:#f2f0f7;text-align:center; h1{color:white;}
@@ -17,12 +19,20 @@ const Vista = styled.section`
 
 export const ResultadoPagoPage = () => {
   const [parametros] = useSearchParams();
+  // "solicitud" identifica el documento en Firestore; "resultado" viene en la back_url
+  // solo como pista visual rápida (nunca como confirmación de cobro).
   const solicitudId = parametros.get('solicitud') || '';
   const resultadoUrl = parametros.get('resultado') || '';
   const { user } = useAuth();
+  const { clearCart } = useCart();
   const [estado, setEstado] = useState(null);
   const [error, setError] = useState('');
+  const carritoVaciadoRef = useRef(false);
 
+  // Escucha en tiempo real ("onSnapshot") el documento de la solicitud en Firestore
+  // para reflejar automáticamente cuando el webhook actualice "estadoPago".
+  // Si queda en "Esperando notificación de Mercado Pago" tras pagar, revisar el webhook
+  // en Vercel y las reglas de lectura de "solicitudes" para el dueño del documento.
   useEffect(() => {
     if (!user || !/^[a-zA-Z0-9_-]{1,128}$/.test(solicitudId)) return;
     const cancelar = onSnapshot(doc(db, 'solicitudes', solicitudId), (snap) => {
@@ -32,10 +42,19 @@ export const ResultadoPagoPage = () => {
     return cancelar;
   }, [user, solicitudId]);
 
+  // Se considera aprobado solo cuando la base de datos confirma "approved"
+  // (verificado en servidor vía webhook), no por la query de la URL.
   const aprobado = estado === 'approved';
   const canceladoOFallido = !aprobado && (
     resultadoUrl === 'failure' || ['rejected', 'cancelled', 'checkout_error'].includes(estado)
   );
+
+  // Vacía el carrito automáticamente una sola vez cuando el pago queda confirmado en Firestore.
+  useEffect(() => {
+    if (!aprobado || carritoVaciadoRef.current) return;
+    carritoVaciadoRef.current = true;
+    clearCart();
+  }, [aprobado, clearCart]);
 
   const titulo = aprobado
     ? 'Pago confirmado'
@@ -60,6 +79,7 @@ export const ResultadoPagoPage = () => {
               <p>No se confirma un pago únicamente por la URL de retorno. El estado se actualiza tras la verificación segura del servidor.</p>
             )}
             <div className="rp-acciones">
+              {/* Mientras no esté aprobado, permite volver al carrito sin perder los ítems */}
               {!aprobado && <Link to="/carrito" className="rp-btn">Volver al carrito</Link>}
               <Link to="/solicitudes" className="rp-link">Ver mi historial</Link>
             </div>

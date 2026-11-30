@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { CartContext } from './CartContext';
 
+// Clave de persistencia en localStorage para conservar el carrito entre recargas y visitas.
 const CLAVE_CARRITO = 'osky_cart';
 
 const cantidadEntera = (valor, porDefecto = 1) => {
@@ -8,7 +9,8 @@ const cantidadEntera = (valor, porDefecto = 1) => {
   return Number.isFinite(numero) && numero >= 1 ? Math.floor(numero) : porDefecto;
 };
 
-// null significa que el servicio no tiene un límite de cupos declarado.
+// Devuelve null cuando el servicio no tiene un límite numérico de cupos/stock;
+// eso permite sumar cantidades libremente en trabajos a pedido sin tope fijo.
 const limiteDeStock = (item) => {
   if (item?.stock === null || item?.stock === undefined || item?.stock === '') {
     return null;
@@ -17,6 +19,8 @@ const limiteDeStock = (item) => {
   return Number.isFinite(stock) ? Math.max(0, Math.floor(stock)) : null;
 };
 
+// Lee y sanea el carrito guardado en localStorage al iniciar; si el JSON está corrupto
+// o el almacenamiento está bloqueado (modo privado estricto), devuelve [] sin romper la app.
 const cargarCarritoGuardado = () => {
   try {
     const guardado = window.localStorage.getItem(CLAVE_CARRITO);
@@ -39,6 +43,7 @@ export const CartProvider = ({ children }) => {
   const [mensajeToast, setMensajeToast] = useState(null);
   const timeoutToast = useRef(null);
 
+  // Sincroniza cada cambio del carrito hacia localStorage.
   useEffect(() => {
     try {
       window.localStorage.setItem(CLAVE_CARRITO, JSON.stringify(cart));
@@ -47,10 +52,13 @@ export const CartProvider = ({ children }) => {
     }
   }, [cart]);
 
+  // Limpia el temporizador del toast si el Provider se desmonta.
   useEffect(() => () => {
     if (timeoutToast.current !== null) window.clearTimeout(timeoutToast.current);
   }, []);
 
+  // Reinicia el timer de 3 segundos cada vez que aparece un nuevo aviso para que
+  // no se cierre antes de tiempo por un timeout anterior.
   const avisar = (mensaje) => {
     if (timeoutToast.current !== null) window.clearTimeout(timeoutToast.current);
     setMensajeToast(mensaje);
@@ -60,6 +68,7 @@ export const CartProvider = ({ children }) => {
     }, 3000);
   };
 
+  // Agrega un servicio o suma cantidad respetando el límite de "stock" si está definido.
   const addToCart = (item, quantity = 1) => {
     if (!item || item.id == null) return;
 
@@ -108,6 +117,7 @@ export const CartProvider = ({ children }) => {
     }));
   };
 
+  // Mantiene la cantidad mínima en 1; para quitar el ítem se usa removeFromCart.
   const decreaseQuantity = (id) => {
     setCart((actual) => actual.map((item) => {
       if (item.id !== id) return item;
@@ -124,6 +134,7 @@ export const CartProvider = ({ children }) => {
   const isInCart = (productId) => cart.some((p) => p.id === productId);
 
   const totalItems = cart.reduce((total, item) => total + cantidadEntera(item.quantity), 0);
+  // Ignora precios no numéricos o <= 0 para no contaminar el subtotal con NaN.
   const totalPrice = cart.reduce((total, item) => {
     const precio = Number(item.precio);
     return total + (Number.isFinite(precio) && precio > 0 ? precio : 0) * cantidadEntera(item.quantity);
@@ -135,7 +146,7 @@ export const CartProvider = ({ children }) => {
         cart,
         addToCart,
         removeFromCart,
-        removeItem: removeFromCart, // Compatibilidad con los componentes existentes.
+        removeItem: removeFromCart,
         increaseQuantity,
         decreaseQuantity,
         clearCart,

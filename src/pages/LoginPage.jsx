@@ -8,9 +8,14 @@ export const LoginPage = () => {
   const [error, setError] = useState('');
   const [cargando, setCargando] = useState(false);
 
+  // Obtiene la función de inicio de sesión desde AuthContext (conectado a Firebase Auth).
   const { login } = useAuth();
   const navigate = useNavigate();
 
+  // Envía credenciales y redirige a "/perfil" si Firebase Auth valida la cuenta.
+  // Si falla, muestra un mensaje genérico por seguridad para no revelar si el correo existe;
+  // para depurar causas puntuales (red, cuenta deshabilitada, método desactivado),
+  // revisar los logs o el catch dentro de AuthContext.
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
@@ -42,6 +47,7 @@ export const LoginPage = () => {
             <input id="login-pass" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required placeholder="••••••" />
           </div>
 
+          {/* Se deshabilita mientras "cargando" es true para evitar envíos repetidos */}
           <button type="submit" className="cta-button main-cta" disabled={cargando} style={{ width: '100%' }}>
             {cargando ? 'Ingresando...' : 'Ingresar'}
           </button>

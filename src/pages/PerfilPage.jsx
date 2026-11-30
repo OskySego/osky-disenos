@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { sendPasswordResetEmail } from 'firebase/auth';
 import { doc, getDoc, updateDoc } from 'firebase/firestore';
+import Badge from 'react-bootstrap/Badge';
 import styled from 'styled-components';
 import {
   FiArrowUpRight, FiEdit2, FiLock, FiLogOut,
@@ -14,7 +15,8 @@ import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { ResumenAdmin } from '../components/ResumenAdmin';
 
-// Estilos aislados: no se modifica ninguna hoja CSS global.
+// Estilos encapsulados con styled-components: no toca estilos globales.
+// Si algo se corta o se amontona en pantallas chicas, revisar los cortes en 760px y 420px.
 const Perfil = styled.section`
   width: 100%;
   min-height: 70vh;
@@ -53,6 +55,7 @@ const Perfil = styled.section`
   .op-presentacion h2 { font-size: clamp(1.3rem, 2.7vw, 2rem); overflow-wrap: anywhere; }
   .op-presentacion p { margin-top: 7px; overflow-wrap: anywhere; }
   .op-rol { display: inline-flex; align-items: center; gap: 7px; padding: 9px 13px; border-radius: 99px; background: rgba(204,255,0,.12); border: 1px solid rgba(204,255,0,.35); color: #ccff00; font-size: .82rem; font-weight: 800; }
+  .op-rol .badge { font-size: .68rem; letter-spacing: .04em; vertical-align: middle; }
 
   .op-grilla { display: grid; grid-template-columns: 1.06fr .94fr; gap: 18px; margin-top: 20px; }
   .op-tarjeta {
@@ -125,6 +128,8 @@ const Perfil = styled.section`
 `;
 
 export const PerfilPage = () => {
+  // "rol" viene de AuthContext; si un usuario tiene rol "admin" en Firestore pero la UI
+  // no muestra las herramientas de gestión, revisar cómo se lee y asigna ese rol allí.
   const { user, rol, logout } = useAuth();
   const { totalItems } = useCart();
   const navigate = useNavigate();
@@ -137,6 +142,8 @@ export const PerfilPage = () => {
   const [cerrandoSesion, setCerrandoSesion] = useState(false);
   const [aviso, setAviso] = useState(null);
 
+  // Busca el documento del usuario en Firestore ("usuarios/{uid}") para leer su nombre.
+  // Si dice que el perfil no existe, revisar que al registrarse se cree ese documento con su UID.
   useEffect(() => {
     if (!user?.uid) return undefined;
     let activo = true;
@@ -159,6 +166,7 @@ export const PerfilPage = () => {
     return () => { activo = false; };
   }, [user?.uid]);
 
+  // Cadena de respaldo para el nombre: Firestore -> displayName de Auth -> parte del email.
   const nombreVisible = nombre.trim() || user?.displayName || user?.email?.split('@')[0] || 'Tu cuenta';
   const inicial = nombreVisible.charAt(0).toLocaleUpperCase('es-AR');
   const fechaAlta = user?.metadata?.creationTime
@@ -176,12 +184,14 @@ export const PerfilPage = () => {
     setGuardando(true);
     setAviso(null);
     try {
-      // Firestore permite modificar SOLO el nombre en el perfil propio.
+      // Por reglas de seguridad, solo se actualiza el campo "nombre" del documento propio
+      // (no rol, correo ni otros metadatos sensibles).
       await updateDoc(doc(db, 'usuarios', user.uid), { nombre: nuevoNombre });
       setNombre(nuevoNombre);
       setEditando(false);
       setAviso({ tipo: 'ok', texto: 'Tu nombre se actualizó correctamente.' });
     } catch (error) {
+      // Si falla acá, revisar reglas de Firestore de la colección "usuarios" o conexión.
       console.error('Error al guardar nombre:', error);
       setAviso({ tipo: 'error', texto: 'No pudimos guardar el nombre. Verificá tus permisos y conexión.' });
     } finally {
@@ -189,6 +199,8 @@ export const PerfilPage = () => {
     }
   };
 
+  // Delega el cambio de contraseña al flujo oficial de Firebase Auth por correo.
+  // Si el mail no llega, revisar spam o la plantilla/cuota de correo en Firebase Console.
   const recuperarContrasena = async () => {
     if (!user?.email || enviandoCorreo) return;
     setEnviandoCorreo(true);
@@ -200,10 +212,12 @@ export const PerfilPage = () => {
       console.error('Error al enviar correo de recuperación:', error);
       setAviso({ tipo: 'error', texto: 'No se pudo enviar el correo. Probá nuevamente más tarde.' });
     } finally {
-      setEnviandoCorreo(false);
+      setEnviando(false);
     }
   };
 
+  // Cierra sesión y redirige a la portada; si falla, mantiene "cerrandoSesion" en false
+  // para permitir reintentar.
   const cerrarSesion = async () => {
     if (cerrandoSesion) return;
     setCerrandoSesion(true);
@@ -230,7 +244,12 @@ export const PerfilPage = () => {
             <h2>¡Hola, {nombreVisible}!</h2>
             <p>Bienvenido a tu espacio personal. Administrá tus datos y servicios en un solo lugar.</p>
           </div>
-          <div className="op-rol"><FiShield aria-hidden="true" /> {rol === 'admin' ? 'Administrador' : 'Cliente'}</div>
+          {/* Combina FiShield (react-icons) y Badge (react-bootstrap) dentro del estilo de Perfil */}
+          <div className="op-rol">
+            <FiShield aria-hidden="true" />
+            <span>{rol === 'admin' ? 'Administrador' : 'Cliente'}</span>
+            <Badge bg="dark" text="light">ACTIVO</Badge>
+          </div>
         </header>
 
         {aviso && (
@@ -311,6 +330,7 @@ export const PerfilPage = () => {
           </section>
         </div>
 
+        {/* Bloques exclusivos para cuentas con rol "admin" */}
         {rol === 'admin' && <ResumenAdmin />}
 
         {rol === 'admin' && (

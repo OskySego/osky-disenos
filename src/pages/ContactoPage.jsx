@@ -1,24 +1,27 @@
 import { useState } from 'react';
 import { FiSend } from 'react-icons/fi';
 
-
-// Se conserva el endpoint existente del proyecto.
-// Confirmá en Formspree que pertenece a tu cuenta y recibe consultas.
+// Endpoint externo de Formspree para recibir las consultas sin backend propio.
+// Si en algún momento no llegan mensajes o devuelve 404/403, revisar el ID del formulario
+// en el panel de Formspree y verificar que el dominio esté habilitado allí.
 const FORM_ENDPOINT = 'https://formspree.io/f/xvgwzvnj';
 
 export const ContactoPage = () => {
   const [enviando, setEnviando] = useState(false);
   const [estado, setEstado] = useState(null);
 
-  
+  // Envío asíncrono mediante fetch con FormData para evitar recargar la página
+  // y poder mostrar feedback visual inline sin perder la navegación de React Router.
   const enviarConsulta = async (evento) => {
     evento.preventDefault();
 
+    // Evita envíos duplicados si el usuario hace varios clics antes de que responda la red.
     if (enviando) return;
 
     const formulario = evento.currentTarget;
 
-    // Capturamos los datos antes de deshabilitar los campos.
+    // Se arma FormData antes de cambiar "enviando" a true por si algún input cambia
+    // al deshabilitarse (en inputs estándar no pasa, pero es buena práctica capturarlo ya).
     const datosFormulario = new FormData(formulario);
 
     setEnviando(true);
@@ -29,17 +32,20 @@ export const ContactoPage = () => {
         method: 'POST',
         body: datosFormulario,
         headers: {
+          // Pedimos JSON para que Formspree devuelva errores estructurados en "errors"
+          // en lugar de una página HTML genérica.
           Accept: 'application/json',
         },
       });
 
-      // Leemos el mensaje que devuelve Formspree.
+      // Se intenta parsear el cuerpo como JSON de forma segura porque no todas las
+      // respuestas o errores intermedios garantizan devolver JSON válido.
       let resultado = null;
 
       try {
         resultado = await respuesta.json();
       } catch {
-        // Algunas respuestas pueden no incluir JSON.
+        // Si no viene JSON, se deja null y se informa al menos el código HTTP.
       }
 
       if (!respuesta.ok) {
@@ -64,6 +70,8 @@ export const ContactoPage = () => {
           '¡Consulta enviada correctamente! Gracias por comunicarte con Osky Diseños.',
       });
     } catch (error) {
+      // Si el error es TypeError en fetch, normalmente es corte de red, CORS/bloqueo
+      // de extensiones (adblockers/privacidad) o URL inválida.
       console.error('Error de contacto:', error);
 
       setEstado({
@@ -74,13 +82,15 @@ export const ContactoPage = () => {
             : `No se pudo enviar la consulta. ${error.message}`,
       });
     } finally {
+      // Siempre libera el estado de carga al terminar, haya salido bien o mal.
       setEnviando(false);
     }
   };
 
-
   return (
     <>
+      {/* Encabezado hero: la imagen usa ruta relativa ("img/..."), si falla en subrutas
+          revisar que exista en public/img/osky/fenix-osky.webp */}
       <section className="hero parallax">
         <div className="hero-content">
           <div className="hero-image-container">
@@ -104,6 +114,7 @@ export const ContactoPage = () => {
         <div className="contact-container">
           <h2>¡Empecemos tu proyecto hoy!</h2>
 
+          {/* "action" y "method" quedan como respaldo estándar HTML además del onSubmit */}
           <form
             action={FORM_ENDPOINT}
             method="POST"
@@ -152,6 +163,8 @@ export const ContactoPage = () => {
               />
             </div>
 
+            {/* El atributo name="message" es el nombre estándar que Formspree suele mapear
+                como cuerpo principal del mensaje y "Reply-To" */}
             <div className="form-group">
               <label htmlFor="mensaje">¿En qué puedo ayudarte?</label>
               <textarea
@@ -166,6 +179,8 @@ export const ContactoPage = () => {
               />
             </div>
 
+            {/* Anuncio accesible del resultado: usa role="alert" para errores críticos
+                y role="status" para confirmaciones */}
             {estado && (
               <p
                 role={estado.tipo === 'error' ? 'alert' : 'status'}

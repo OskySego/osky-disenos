@@ -26,6 +26,9 @@ const Panel = styled.div`
 const dinero = new Intl.NumberFormat('es-AR', {
   style: 'currency', currency: 'ARS', maximumFractionDigits: 0,
 });
+
+// Evita redirecciones abiertas a dominios externos no esperados: solo acepta HTTPS
+// hacia dominios oficiales de Mercado Pago.
 const urlValida = (url) => {
   try {
     const destino = new URL(url);
@@ -43,17 +46,26 @@ export const BotonMercadoPago = ({ cart = [], codigoCupon = '' }) => {
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState('');
   const [pendiente, setPendiente] = useState(null);
+  // Clave única por intento de checkout para idempotencia/trazabilidad en el backend;
+  // se regenera si falla el intento o si el usuario lo cancela.
   const [checkoutKey, setCheckoutKey] = useState(() => crypto.randomUUID());
 
-  // El botón está oculto hasta configurar y publicar el backend de prueba.
+  // Interruptor de entorno: si está en false o no definido, no renderiza el botón.
   if (import.meta.env.VITE_MP_SHOW_BUTTON !== 'true') return null;
 
+  // "firma" representa el contenido exacto del carrito y cupón con el que se preparó
+  // la preferencia; si el usuario modifica el carrito después, "pendienteValido" pasa a false
+  // para no redirigir con un importe viejo.
   const firma = JSON.stringify({
     items: cart.map((p) => [String(p.id), Number(p.quantity)]),
     codigoCupon,
   });
   const pendienteValido = pendiente?.firma === firma;
 
+  // Pide al backend (/api/crear-preferencia) que valide precios, ofertas, cupón y stock
+  // usando el token de Firebase Auth del usuario actual.
+  // Si falla acá, revisar la función serverless en Vercel, variables de entorno de MP/Firebase
+  // o si el usuario tiene sesión activa.
   const preparar = async () => {
     if (!user || cargando || !cart.length) return;
     setError('');
@@ -75,7 +87,8 @@ export const BotonMercadoPago = ({ cart = [], codigoCupon = '' }) => {
       if (!urlValida(datos.url) || !Number.isSafeInteger(datos.total) || datos.total <= 0) {
         throw new Error('La respuesta del servidor no contiene un checkout válido.');
       }
-      // No redirigimos de inmediato: el usuario confirma el total autoritativo.
+      // Se muestra primero el total calculado por el servidor para que el usuario confirme
+      // antes de salir de la app hacia Mercado Pago.
       setPendiente({ ...datos, firma });
     } catch (err) {
       setError(err.message || 'No se pudo iniciar el pago.');

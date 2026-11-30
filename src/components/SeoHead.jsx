@@ -1,6 +1,8 @@
 import { Helmet } from 'react-helmet';
 import { useLocation } from 'react-router-dom';
 
+// Mapa de metadatos SEO por ruta exacta. Si agregás una ruta nueva y no figura acá,
+// cae en el objeto por defecto ("Osky Diseños") sin marcar "privado".
 const paginas = {
   '/': {
     titulo: 'Inicio',
@@ -54,9 +56,14 @@ const paginas = {
   },
 };
 
+// Actualiza <title>, <meta name="description"> y <meta name="robots"> en cada cambio de ruta.
+// Si el título o la meta description no cambian al navegar, revisar que HelmetProvider
+// envuelva la app si corresponde y que la ruta coincida exactamente con "paginas".
 export const SeoHead = () => {
   const { pathname } = useLocation();
 
+  // Las fichas individuales de servicio (/producto/:id) se detectan por prefijo
+  // porque su segmento final varía según el ID del documento en Firestore.
   const datos = pathname.startsWith('/producto/')
     ? {
         titulo: 'Detalle del servicio',
@@ -83,6 +90,7 @@ export const SeoHead = () => {
         content={datos.descripcion}
       />
 
+      {/* Evita que buscadores indexen pantallas de carrito, cuenta o administración */}
       {datos.privado && (
         <meta
           name="robots"

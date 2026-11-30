@@ -7,11 +7,16 @@ export const GestionCuponesPage = () => {
   const [codigo, setCodigo] = useState('');
   const [descuento, setDescuento] = useState('');
 
+  // Reutiliza la misma lectura de la colección "cupones" tras crear o borrar.
+  // Si en el carrito no toma un cupón recién creado, revisar que el campo "activo"
+  // quede en true y que "codigo" coincida en mayúsculas.
   const cargarCupones = async () => {
     const resp = await getDocs(collection(db, 'cupones'));
     setCupones(resp.docs.map((d) => ({ ...d.data(), id: d.id })));
   };
 
+  // Carga inicial con bandera "activo" para no llamar setState si el usuario
+  // cambia de ruta antes de que termine la promesa de Firestore.
   useEffect(() => {
     let activo = true;
     getDocs(collection(db, 'cupones'))
@@ -21,6 +26,8 @@ export const GestionCuponesPage = () => {
         }
       })
       .catch((err) => {
+        // Si falla acá, revisar reglas de Firestore (solo admin debería leer/escribir)
+        // o problemas de red/configuración en firebase/config.js.
         if (activo) console.error('Error al obtener cupones:', err);
       });
 
@@ -29,8 +36,11 @@ export const GestionCuponesPage = () => {
 
   const handleCrearCupon = async (e) => {
     e.preventDefault();
+    // Validación básica de respaldo además de "required" y min/max del input
     if (!codigo.trim() || Number(descuento) <= 0 || Number(descuento) > 100) return;
 
+    // Se guarda "codigo" normalizado en mayúsculas para que la búsqueda exacta en el
+    // carrito no falle por minúsculas o espacios accidentales.
     await addDoc(collection(db, 'cupones'), {
       codigo: codigo.trim().toUpperCase(),
       descuento: Number(descuento),
@@ -42,6 +52,8 @@ export const GestionCuponesPage = () => {
     await cargarCupones();
   };
 
+  // Borra directo el documento por ID en Firestore; si no elimina o da permiso denegado,
+  // revisar reglas de seguridad de la colección "cupones" para el rol admin.
   const handleEliminarCupon = async (id) => {
     await deleteDoc(doc(db, 'cupones', id));
     await cargarCupones();

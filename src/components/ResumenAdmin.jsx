@@ -1,10 +1,14 @@
 // src/components/ResumenAdmin.jsx
 import { useEffect, useState } from 'react';
 import { collection, getCountFromServer, query, where } from 'firebase/firestore';
+import Badge from 'react-bootstrap/Badge';
 import styled from 'styled-components';
 import { FiAlertCircle, FiPackage, FiRefreshCw, FiTag, FiUsers } from 'react-icons/fi';
 import { db } from '../firebase/config';
 
+// Estilos encapsulados para el bloque de métricas del panel de administración.
+// Si las tres tarjetas se apilan en una sola columna en pantallas medianas/chicas,
+// revisar el corte en 760px.
 const Seccion = styled.section`
   margin-top: 20px;
   padding: clamp(20px, 3vw, 29px);
@@ -80,12 +84,17 @@ const Seccion = styled.section`
   @media (prefers-reduced-motion: reduce) { .ra-actualizar { transition: none; } }
 `;
 
+// Define el orden exacto de las tarjetas y sus íconos; cada clave debe coincidir
+// con el índice de "resultados" en consultarEstadisticas.
 const indicadores = [
   { clave: 'productos', etiqueta: 'Productos y servicios', icono: FiPackage },
   { clave: 'cupones', etiqueta: 'Cupones activos', icono: FiTag },
   { clave: 'perfiles', etiqueta: 'Perfiles en Firestore', icono: FiUsers },
 ];
 
+// Usa getCountFromServer para traer solo el total sin descargar todos los documentos.
+// Usa allSettled para que, si falla una colección (por permisos o reglas), las demás
+// sigan mostrando su conteo y se marque "incompleto: true" con el aviso de error.
 const consultarEstadisticas = async () => {
   const resultados = await Promise.allSettled([
     getCountFromServer(collection(db, 'productos')),
@@ -120,6 +129,8 @@ export const ResumenAdmin = () => {
   const [incompleto, setIncompleto] = useState(false);
   const [actualizado, setActualizado] = useState(null);
 
+  // Carga inicial con bandera "activo" para no actualizar estado si se desmonta antes
+  // de que respondan las consultas de Firestore.
   useEffect(() => {
     let activo = true;
     consultarEstadisticas()
@@ -139,6 +150,7 @@ export const ResumenAdmin = () => {
     return () => { activo = false; };
   }, []);
 
+  // Refresca los conteos a pedido del administrador desde el botón "Actualizar datos".
   const actualizar = async () => {
     if (cargando) return;
     setCargando(true);
@@ -158,12 +170,18 @@ export const ResumenAdmin = () => {
   return (
     <Seccion aria-labelledby="ra-titulo">
       <div className="ra-encabezado">
-        <h3 id="ra-titulo"><FiUsers aria-hidden="true" /> Resumen del negocio</h3>
+        {/* Badge puntual de react-bootstrap en el encabezado sin alterar la grilla de métricas */}
+        <h3 id="ra-titulo">
+          <FiUsers aria-hidden="true" /> Resumen del negocio
+          <Badge bg="dark" text="light">Admin</Badge>
+        </h3>
         <button className="ra-actualizar" type="button" onClick={actualizar} disabled={cargando}>
           <FiRefreshCw aria-hidden="true" /> {cargando ? 'Consultando…' : 'Actualizar datos'}
         </button>
       </div>
 
+      {/* aria-live="polite" anuncia cambios al actualizar y valores?.[clave] == null
+          muestra "—" cuando el conteo falló o aún no llegó. */}
       <div className="ra-grilla" aria-live="polite" aria-busy={cargando}>
         {indicadores.map(({ clave, etiqueta, icono: Icono }) => (
           <div className="ra-tarjeta" key={clave}>

@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import { collection, getDocs, limit, query, where } from 'firebase/firestore';
 import { db } from '../firebase/config';
 
+// Paleta centralizada de la vista: si se ajusta algún color aquí, impacta en
+// tarjetas, bordes, promedio y controles de ordenación de esta página.
 const COLOR = {
   fondo: '#1E0B36',
   superficie: '#291343',
@@ -14,6 +16,8 @@ const COLOR = {
   borde: 'rgba(138, 43, 226, 0.38)',
 };
 
+// Soporta tanto Timestamps de Firestore (.toDate()) como strings/fechas estándar;
+// devuelve null si la fecha no es válida para no romper el formateo.
 const formatearFecha = (fecha) => {
   if (!fecha) return null;
   const valor = typeof fecha?.toDate === 'function' ? fecha.toDate() : new Date(fecha);
@@ -21,6 +25,8 @@ const formatearFecha = (fecha) => {
   return new Intl.DateTimeFormat('es-AR', { month: 'long', year: 'numeric' }).format(valor);
 };
 
+// Convierte la fecha a milisegundos para ordenar por antigüedad; devuelve 0 si falta
+// o no es válida para que esos registros queden al final sin generar NaN.
 const instante = (fecha) => {
   if (!fecha) return 0;
   const valor = typeof fecha?.toMillis === 'function'
@@ -29,13 +35,14 @@ const instante = (fecha) => {
   return Number.isFinite(valor) ? valor : 0;
 };
 
+// Filtra y normaliza cada documento de Firestore: acepta "calificacion" o "rating"
+// y descarta cualquier reseña que no tenga "publicada: true" o tenga datos incompletos/fuera de rango.
 const normalizarResena = (documento) => {
   const datos = documento.data();
   const puntuacion = Number(datos.calificacion ?? datos.rating);
   const comentario = String(datos.comentario ?? '').trim();
   const nombre = String(datos.nombre ?? '').trim();
 
-  // Solo se presentan opiniones publicadas y con los datos mínimos válidos.
   if (datos.publicada !== true || !nombre || !comentario ||
       !Number.isInteger(puntuacion) || puntuacion < 1 || puntuacion > 5) {
     return null;
@@ -51,6 +58,8 @@ const normalizarResena = (documento) => {
   };
 };
 
+// Combina estrellas llenas en lima y vacías atenuadas; el role="img" con aria-label
+// expone la valoración numérica a lectores de pantalla.
 const Estrellas = ({ puntuacion }) => (
   <span role="img" aria-label={`${puntuacion} de 5 estrellas`} style={{ color: COLOR.lima, letterSpacing: '0.12em' }}>
     {'★'.repeat(puntuacion)}<span style={{ color: 'rgba(242,240,247,0.24)' }}>{'★'.repeat(5 - puntuacion)}</span>
@@ -77,11 +86,12 @@ export const ResenasPage = () => {
   const [error, setError] = useState(false);
   const [orden, setOrden] = useState('recientes');
 
+  // Trae hasta 24 reseñas con "publicada == true" desde Firestore ("resenas").
+  // Si no se muestra ninguna reseña válida, revisar que los documentos tengan publicada: true,
+  // nombre, comentario y puntaje entero entre 1 y 5, además de las reglas de lectura públicas.
   useEffect(() => {
     let activo = true;
 
-    // La colección debe permitir leer documentos aprobados.
-    // No se habilitan escrituras públicas desde el navegador.
     const consulta = query(
       collection(db, 'resenas'),
       where('publicada', '==', true),
@@ -94,6 +104,7 @@ export const ResenasPage = () => {
         setResenas(respuesta.docs.map(normalizarResena).filter(Boolean));
       })
       .catch((fallo) => {
+        // Si falla acá, revisar reglas de Firestore o configuración en firebase/config.js.
         if (!activo) return;
         console.error('No se pudieron cargar las reseñas publicadas:', fallo);
         setError(true);
@@ -105,6 +116,8 @@ export const ResenasPage = () => {
     return () => { activo = false; };
   }, []);
 
+  // Clona el arreglo antes de ordenar para no mutar el estado "resenas";
+  // desempata por fecha cuando se ordena por mayor valoración.
   const opinionesOrdenadas = useMemo(() => {
     return [...resenas].sort((a, b) => orden === 'valoradas'
       ? b.puntuacion - a.puntuacion || instante(b.fecha) - instante(a.fecha)
@@ -124,7 +137,7 @@ export const ResenasPage = () => {
       padding: 'clamp(48px, 7vw, 92px) 20px 88px',
     }}>
       <div style={{ maxWidth: 1160, margin: '0 auto' }}>
-        {/* Misma composición de marca que Contacto: texto y fénix. */}
+        {/* Encabezado de marca con texto a la izquierda y logotipo del fénix */}
         <div style={{
           display: 'flex',
           flexWrap: 'wrap',
@@ -198,6 +211,7 @@ export const ResenasPage = () => {
           <Beneficio simbolo="↗" titulo="Diseño con propósito" texto="Buscamos que cada pieza comunique mejor y resulte útil para tu negocio." />
         </div>
 
+        {/* Listado de reseñas: maneja 4 estados visuales (cargando, error, vacío y con datos) */}
         <section aria-labelledby="titulo-resenas">
           <div style={{
             display: 'flex', alignItems: 'end', justifyContent: 'space-between',
@@ -275,6 +289,7 @@ export const ResenasPage = () => {
                   display: 'flex', flexDirection: 'column', gap: 15, minWidth: 0,
                 }}>
                   <Estrellas puntuacion={resena.puntuacion} />
+                  {/* overflowWrap: 'anywhere' evita que textos largos o sin espacios rompan el ancho de la tarjeta */}
                   <p style={{ color: COLOR.texto, lineHeight: 1.75, margin: 0, overflowWrap: 'anywhere', flex: 1 }}>
                     “{resena.comentario}”
                   </p>

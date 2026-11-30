@@ -1,12 +1,14 @@
 import { useState, useEffect, useContext } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { doc, getDoc } from 'firebase/firestore';
+import Badge from 'react-bootstrap/Badge';
 import { db } from '../firebase/config';
 import { CartContext } from '../context/CartContext';
 
 export const ItemDetail = () => {
   const { id } = useParams();
-  // Al cambiar de servicio se reinicia el estado del detalle.
+  // Pasar "id" como key resetea cantidad, errores y estados internos al navegar
+  // de un servicio a otro sin quedar con datos del producto anterior.
   return <ItemDetailContenido key={id} id={id} />;
 };
 
@@ -18,6 +20,8 @@ const ItemDetailContenido = ({ id }) => {
   const [agregado, setAgregado] = useState(false);
   const { addToCart } = useContext(CartContext);
 
+  // Busca el documento directo por ID en Firestore ("productos").
+  // Si da error de permisos o red, cae en el catch y muestra el botón para volver.
   useEffect(() => {
     let activo = true;
     getDoc(doc(db, 'productos', id))
@@ -37,6 +41,8 @@ const ItemDetailContenido = ({ id }) => {
     return () => { activo = false; };
   }, [id]);
 
+  // Agrega al contexto del carrito y activa el feedback visual temporal de 2 segundos.
+  // Si el carrito no suma, revisar la implementación de addToCart en CartContext.
   const handleAddToCart = () => {
     addToCart(producto, cantidad);
     setAgregado(true);
@@ -66,6 +72,8 @@ const ItemDetailContenido = ({ id }) => {
     );
   }
 
+  // Normaliza la ruta de imagen para soportar URLs absolutas, data/blob o rutas relativas
+  // guardadas en Firestore; si no hay nada, usa el logo de respaldo.
   const rutaLimpia = producto.imagen?.trim() || '';
   const imgSrc =
     rutaLimpia.startsWith('http') ||
@@ -76,6 +84,8 @@ const ItemDetailContenido = ({ id }) => {
       ? `/${rutaLimpia}`
       : '/img/logo-osky.png';
 
+  // Acepta "caracteristicas" tanto como array como string separado por comas
+  // por si el dato viene distinto según cómo se cargó en Firestore.
   const caracteristicasGuardadas = Array.isArray(producto.caracteristicas)
     ? producto.caracteristicas
     : typeof producto.caracteristicas === 'string' && producto.caracteristicas.trim() !== ''
@@ -91,6 +101,8 @@ const ItemDetailContenido = ({ id }) => {
           'Entrega de archivos finales listos para usar'
         ];
 
+  // Ojo: si producto.stock es undefined (servicios sin cupo/stock numérico), sinStock es false
+  // y permite agregar cantidades libremente.
   const sinStock = producto.stock !== undefined && Number(producto.stock) <= 0;
 
   return (
@@ -107,6 +119,7 @@ const ItemDetailContenido = ({ id }) => {
           {/* Columna izquierda: Vitrina de imagen con resplandor violeta */}
           <div className="detail-media">
             <div className="detail-media-glow" />
+            {/* Doble respaldo: si falla la imagen principal, cae en el SVG del logo */}
             <img
               src={imgSrc}
               alt={producto.nombre}
@@ -154,6 +167,10 @@ const ItemDetailContenido = ({ id }) => {
                     ? 'Sin cupos disponibles por el momento'
                     : `Disponible • ${producto.stock} cupo(s) activo(s)`}
                 </span>
+                {/* Badge puntual de react-bootstrap sin alterar la grilla ni los estilos existentes */}
+                <Badge bg={sinStock ? 'secondary' : 'dark'} text="light">
+                  {sinStock ? 'Agotado' : 'Cupos'}
+                </Badge>
               </div>
             )}
 

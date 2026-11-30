@@ -4,6 +4,7 @@ import { FiLoader } from 'react-icons/fi';
 import { addDoc, collection, doc, updateDoc } from 'firebase/firestore';
 import { db } from '../firebase/config';
 
+// Sugerencias del <datalist> de categoría: permite elegir rápido o escribir una nueva.
 const CATEGORIAS_SUGERIDAS = [
   'Diseño Web',
   'Diseño Gráfico',
@@ -23,7 +24,8 @@ const ESTADO_INICIAL = {
   caracteristicas: '',
 };
 
-// Prepara el formulario para crear o editar sin actualizar el estado desde useEffect.
+// Inicializa los campos en modo edición o alta; se invoca al montar el componente
+// (GestionPage le cambia la "key" al cambiar de producto o salir de edición).
 const crearEstadoFormulario = (producto) => {
   if (!producto) return { ...ESTADO_INICIAL };
 
@@ -48,8 +50,6 @@ export const FormularioProducto = ({
   onGuardar,
   onCancelarEdicion,
 }) => {
-  // El estado se calcula una sola vez al montar el formulario.
-  // GestionPage usa una key distinta al seleccionar otro producto.
   const [form, setForm] = useState(() => crearEstadoFormulario(
     modoEdicion && productoAEditar ? productoAEditar : null
   ));
@@ -60,11 +60,14 @@ export const FormularioProducto = ({
   const handleChange = (e) => {
     const { name, value } = e.target;
     setForm((prev) => ({ ...prev, [name]: value }));
+    // Al editar la ruta de imagen, habilita de nuevo la vista previa para probar la nueva URL.
     if (name === 'imagen') {
       setPreviewValida(true);
     }
   };
 
+  // Normaliza rutas relativas agregando "/" inicial para que funcionen desde subrutas
+  // (como /gestion o /producto/:id); deja intactas URLs http/https, data: o rutas con "/".
   const rutaPreview = (() => {
     const limpia = form.imagen.trim();
     if (!limpia) return '';
@@ -74,6 +77,8 @@ export const FormularioProducto = ({
     return `/${limpia}`;
   })();
 
+  // Valida campos obligatorios, enteros seguros para precio y stock, y guarda en Firestore
+  // ("productos") con updateDoc si está en edición o addDoc si es un alta nueva.
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorForm('');
@@ -81,6 +86,7 @@ export const FormularioProducto = ({
     const nombreLimpio = form.nombre.trim();
     const categoriaLimpia = form.categoria.trim();
     const precioNumero = Number(String(form.precio).trim());
+    // Si el campo stock queda vacío al crear/editar, cae en 50 cupos por defecto.
     const stockNumero = form.stock === '' ? 50 : Number(form.stock);
 
     if (!nombreLimpio || !categoriaLimpia) {
@@ -88,6 +94,8 @@ export const FormularioProducto = ({
       return;
     }
 
+    // Exige precio entero positivo; si el usuario ingresa puntos de miles (ej. "135.000"),
+    // Number() lo toma como decimal y Number.isSafeInteger() lo rechaza pidiendo sin puntos.
     if (!Number.isSafeInteger(precioNumero) || precioNumero <= 0) {
       setErrorForm('El precio debe ser un número entero mayor que cero (ej: 135000).');
       return;
@@ -98,6 +106,7 @@ export const FormularioProducto = ({
       return;
     }
 
+    // Divide características por coma o salto de línea y limpia entradas vacías.
     const arrayCaracteristicas = form.caracteristicas
       .split(/[\n,]+/)
       .map((item) => item.trim())
@@ -124,6 +133,8 @@ export const FormularioProducto = ({
       setForm(ESTADO_INICIAL);
       if (onGuardar) await onGuardar();
     } catch (error) {
+      // Si falla acá, revisar reglas de Firestore (permisos de escritura/edición para admin)
+      // o la conexión con Firebase.
       console.error('Error al guardar en Firestore:', error);
       setErrorForm('No se pudo guardar en Firebase. Verificá tus permisos de administrador.');
     } finally {
@@ -213,6 +224,8 @@ export const FormularioProducto = ({
           placeholder="img/Landing Page Express.jpg"
         />
 
+        {/* Vista previa rápida: si el archivo no existe en public/ o la URL falla,
+            muestra el aviso en lugar de dejar un ícono de imagen rota */}
         {rutaPreview && (
           <div className="gestion-preview-box">
             {previewValida ? (

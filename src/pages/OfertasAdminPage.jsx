@@ -11,6 +11,8 @@ const formatoPrecio = new Intl.NumberFormat('es-AR', {
 });
 const dinero = (importe) => formatoPrecio.format(Number(importe) || 0);
 
+// Estilos encapsulados con styled-components para esta vista de administración.
+// Si algo se superpone o rompe en pantallas chicas, revisar los breakpoints de 730px y 430px.
 const Vista = styled.section`
   min-height: 70vh; padding: clamp(32px, 5vw, 70px) 18px;
   color: #f2f0f7; background: radial-gradient(ellipse at top, #351252, #1e0b36 60%, #130821);
@@ -50,6 +52,8 @@ const Vista = styled.section`
   @media(max-width: 430px) { .oa-campos { grid-template-columns: 1fr; } }
 `;
 
+// Ordena los productos por nombre y arma un mapa "formulario[id]" con strings para
+// mantener controlados los inputs numéricos de cada tarjeta sin perder ceros al escribir.
 const preparar = (datos) => {
   const productos = datos.docs.map((d) => ({ id: d.id, ...d.data() }))
     .sort((a, b) => String(a.nombre || '').localeCompare(String(b.nombre || ''), 'es'));
@@ -69,6 +73,8 @@ export const OfertasAdminPage = () => {
   const [guardando, setGuardando] = useState('');
   const [aviso, setAviso] = useState('');
 
+  // Recarga el listado desde Firestore ("productos") al tocar "Actualizar".
+  // Si falla, revisar permisos de lectura de Firestore o configuración en firebase/config.js.
   const cargar = useCallback(async () => {
     setCargando(true); setAviso('');
     try {
@@ -83,6 +89,8 @@ export const OfertasAdminPage = () => {
     }
   }, []);
 
+  // Carga inicial con bandera "activo" para no actualizar estado si el componente
+  // se desmonta antes de que responda Firestore.
   useEffect(() => {
     let activo = true;
     getDocs(collection(db, 'productos'))
@@ -108,6 +116,10 @@ export const OfertasAdminPage = () => {
     }));
   };
 
+  // Valida descuento (0 a 90 %), cupos (>= 0 y no mayores al stock general si existe)
+  // y precio regular antes de actualizar el documento en Firestore.
+  // Si un servicio no muestra oferta en la tienda, verificar que "ofertaActiva" haya quedado
+  // en true (requiere descuento > 0 y stockOferta > 0).
   const guardar = async (producto) => {
     if (guardando) return;
     const descuento = Number(formulario[producto.id]?.descuento);
@@ -142,6 +154,7 @@ export const OfertasAdminPage = () => {
         p.id === producto.id ? { ...p, ...nuevosDatos } : p));
       setAviso(`Promoción actualizada correctamente: ${producto.nombre}.`);
     } catch (error) {
+      // Si falla acá, suele ser por reglas de escritura de Firestore o falta de rol admin.
       console.error('No se pudo guardar la oferta:', error);
       setAviso('No se pudo guardar. Comprobá que tu cuenta tenga rol de administrador.');
     } finally {
@@ -164,6 +177,8 @@ export const OfertasAdminPage = () => {
         {!cargando && !productos.length && <p>No hay productos cargados para promocionar.</p>}
         <div className="oa-lista">
           {productos.map((producto) => {
+            // Los helpers en ../utils/ofertas centralizan cómo se lee y calcula la oferta
+            // para mantener consistencia con el resto del sitio.
             const activo = descuentoDeOferta(producto) > 0;
             const cupos = stockOfertaDisponible(producto);
             return (
@@ -199,6 +214,7 @@ export const OfertasAdminPage = () => {
                       onChange={(evento) => cambiarCampo(producto.id, 'stockOferta', evento.target.value)}
                       disabled={Boolean(guardando)} />
                   </div>
+                  {/* Se deshabilitan todos los botones mientras "guardando" tiene el ID activo */}
                   <button className="oa-boton oa-guardar" type="button"
                     onClick={() => guardar(producto)} disabled={Boolean(guardando)}>
                     <FiSave /> {guardando === producto.id ? 'Guardando…' : 'Guardar oferta'}

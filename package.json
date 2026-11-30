@@ -40,5 +40,9 @@
     "jwks-rsa": {
       "jose": "5.10.0"
     }
+  },
+  "allowScripts": {
+    "@firebase/util": false,
+    "protobufjs": false
   }
 }

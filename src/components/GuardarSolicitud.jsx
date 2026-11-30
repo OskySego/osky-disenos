@@ -27,6 +27,10 @@ export const GuardarSolicitud = ({ cart, totalEstimado, codigoCupon = '' }) => {
   const { user } = useAuth();
   const [guardando, setGuardando] = useState(false);
   const [ultimaGuardada, setUltimaGuardada] = useState(null);
+
+  // Firma del estado actual del carrito, cupón y total estimado: si ya se guardó
+  // exactamente esta misma selección, "guardadaId" bloquea guardar dos veces seguidas;
+  // si el usuario cambia algo del carrito o cupón, vuelve a habilitar el guardado.
   const firmaCarrito = JSON.stringify({
     items: (cart || []).map((i) => [i.id, i.quantity, i.precio]),
     codigoCupon, totalEstimado,
@@ -34,9 +38,13 @@ export const GuardarSolicitud = ({ cart, totalEstimado, codigoCupon = '' }) => {
   const guardadaId = ultimaGuardada?.firma === firmaCarrito ? ultimaGuardada.id : '';
   const [error, setError] = useState('');
 
+  // Guarda una solicitud de tipo "presupuesto" en la colección "solicitudes" de Firestore.
+  // No descuenta stock ni confirma pago ni envía WhatsApp por sí solo.
   const guardar = async () => {
     if (!user || guardando || guardadaId || !Array.isArray(cart) || cart.length === 0) return;
     setError('');
+
+    // Normaliza y limita los ítems para cumplir con los topes esperados de guardado.
     const items = cart.slice(0, 25).map((item) => ({
       productoId: String(item.id),
       nombre: String(item.nombre || 'Servicio').slice(0, 120),
@@ -60,6 +68,9 @@ export const GuardarSolicitud = ({ cart, totalEstimado, codigoCupon = '' }) => {
       });
       setUltimaGuardada({ firma: firmaCarrito, id: respuesta.id });
     } catch (err) {
+      // Diagnóstico detallado en consola + mensaje claro según el código de error de Firebase.
+      // Si da "permission-denied", revisar que las reglas de Firestore permitan crear "solicitudes"
+      // con uid === request.auth.uid.
       const codigo = err?.code || 'desconocido';
       console.error('Error al guardar solicitud en Firestore:', {
         codigo,

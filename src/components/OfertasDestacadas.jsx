@@ -10,6 +10,9 @@ import { descuentoDeOferta, itemParaCarrito, precioVigente, stockOfertaDisponibl
 const moneda = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 });
 const dinero = (numero) => moneda.format(Number(numero) || 0);
 const IMAGEN_POR_DEFECTO = '/img/Logo_for_Osky_Diseños.svg';
+
+// Normaliza rutas de imagen relativas (quitando "./" y agregando "/") y respeta
+// URLs http/https o data:image/; si falta, cae en el logo por defecto.
 const imagenProducto = (producto) => {
   const valor = String(producto?.imagen || '').trim();
   if (!valor) return IMAGEN_POR_DEFECTO;
@@ -17,6 +20,8 @@ const imagenProducto = (producto) => {
   return '/' + valor.replace(/^\.\//, '');
 };
 
+// Estilos encapsulados para la sección de promociones destacada en la portada.
+// Si las tarjetas se desbordan o cambian de columnas en tablet/móvil, revisar 900px y 580px.
 const Seccion = styled.section`
   width: 100%; padding: 64px 20px 76px;
   color: #f2f0f7; background: radial-gradient(ellipse at top, #351252 0%, #1e0b36 70%);
@@ -57,9 +62,12 @@ export const OfertasDestacadas = () => {
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');
 
+  // Consulta todos los productos de Firestore, filtra los que tienen descuento > 0 según
+  // ../utils/ofertas, los ordena de mayor a menor descuento y toma hasta 6 para la portada.
+  // Si una oferta configurada en OfertasAdminPage no aparece acá, revisar que tenga
+  // descuentoOferta > 0 y que no haya un error de lectura en Firestore.
   useEffect(() => {
     let activo = true;
-    // Catálogo actual pequeño: consulta simple, sin índice compuesto adicional.
     getDocs(collection(db, 'productos'))
       .then((respuesta) => {
         if (!activo) return;
@@ -79,7 +87,8 @@ export const OfertasDestacadas = () => {
     return () => { activo = false; };
   }, []);
 
-  // Sin ofertas, no ocupamos espacio en la portada.
+  // Oculta la sección completa cuando terminó de cargar sin errores y no hay ofertas vigentes,
+  // evitando dejar un bloque vacío en la portada.
   if (!cargando && !error && productos.length === 0) return null;
 
   return (
@@ -97,10 +106,12 @@ export const OfertasDestacadas = () => {
             const descuento = descuentoDeOferta(p);
             const cupos = stockOfertaDisponible(p);
             const enCarrito = getCantidadActual(p.id);
+            // Bloquea sumar más unidades si ya se alcanzó el tope de cupos promocionales en el carrito
             const alcanzado = enCarrito >= cupos;
             return (
               <article key={p.id} className="od-tarjeta">
                 <div className="od-visual"><span className="od-chip">{descuento}% OFF</span>
+                  {/* Si falla la imagen del servicio, cae en el logo por defecto una sola vez */}
                   <img src={imagenProducto(p)} alt={`Imagen de ${p.nombre || 'servicio'}`} loading="lazy"
                     onError={(evento) => { evento.currentTarget.onerror = null; evento.currentTarget.src = IMAGEN_POR_DEFECTO; }} /></div>
                 <div className="od-cuerpo">
@@ -110,6 +121,7 @@ export const OfertasDestacadas = () => {
                   <strong className="od-precio-ahora">{dinero(precioVigente(p))}</strong>
                   <div className="od-cupos"><FiShoppingCart aria-hidden="true" /> {cupos} {cupos === 1 ? 'cupo promocional' : 'cupos promocionales'}</div>
                   <div className="od-botones">
+                    {/* itemParaCarrito adapta el servicio con su precio vigente y cupos de oferta */}
                     <button type="button" className="od-boton" disabled={alcanzado}
                       onClick={() => addToCart(itemParaCarrito(p), 1)}>
                       <FiShoppingCart aria-hidden="true" /> {alcanzado ? 'Cupo alcanzado' : 'Agregar al carrito'}

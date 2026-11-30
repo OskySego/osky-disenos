@@ -6,9 +6,12 @@ import { FiClipboard, FiRefreshCw } from 'react-icons/fi';
 import { db } from '../firebase/config';
 import { useAuth } from '../context/AuthContext';
 
+// Estados internos permitidos para el flujo administrativo de una solicitud
+// y sus etiquetas visibles en la interfaz.
 const ESTADOS = ['iniciada', 'en_revision', 'presupuestada', 'finalizada'];
 const ETIQUETAS = { iniciada: 'Iniciada', en_revision: 'En revisión', presupuestada: 'Presupuestada', finalizada: 'Finalizada' };
 const dinero = (cantidad) => new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(Number(cantidad) || 0);
+// Soporta Timestamps de Firestore (.toDate()); si viene en otro formato o falta, cae en texto neutro.
 const fecha = (valor) => valor?.toDate?.()?.toLocaleString('es-AR') || 'Fecha pendiente';
 
 const Vista = styled.section`
@@ -43,6 +46,9 @@ export const SolicitudesPage = () => {
   const [error, setError] = useState('');
   const [actualizando, setActualizando] = useState('');
 
+  // Si es admin trae toda la colección "solicitudes"; si es cliente, filtra por su "uid".
+  // Se ordena en memoria por "creadoEn" descendente para no depender de un índice compuesto
+  // en Firestore. Si falla, revisar reglas de Firestore según el rol del usuario.
   const cargar = useCallback(async () => {
     if (!uid) return;
     setCargando(true); setError('');
@@ -59,8 +65,7 @@ export const SolicitudesPage = () => {
     } finally { setCargando(false); }
   }, [uid, admin]);
 
-  // Carga inicial separada del botón «Actualizar» para que el efecto
-  // no provoque actualizaciones de estado sincrónicas.
+  // Carga inicial con bandera "activo" para no actualizar estado en un componente desmontado.
   useEffect(() => {
     if (!uid) return undefined;
     let activo = true;
@@ -86,6 +91,8 @@ export const SolicitudesPage = () => {
     return () => { activo = false; };
   }, [uid, admin]);
 
+  // Solo permite modificar "estadoGestion" desde cuentas admin; el estado de pago
+  // ("estadoPago") queda reservado para la verificación desde servidor/webhook de MP.
   const cambiarEstado = async (solicitud, nuevoEstado) => {
     if (!admin || actualizando || !ESTADOS.includes(nuevoEstado)) return;
     setActualizando(solicitud.id); setError('');
@@ -116,6 +123,8 @@ export const SolicitudesPage = () => {
             </div>
             <ul className="os-lista">{(Array.isArray(s.items) ? s.items : []).map((item, i) => <li key={`${item.productoId || i}-${i}`}>{item.nombre || 'Servicio'} × {item.cantidad}</li>)}</ul>
             <div className="os-fila">
+              {/* Los pedidos iniciados con MP guardan "totalCalculado" en el servidor;
+                  las solicitudes/presupuestos usan "totalEstimado". */}
               <span>Importe {s.tipo === 'pago' ? 'calculado por el servidor' : 'estimado'}: <strong className="os-total">{dinero(s.tipo === 'pago' ? s.totalCalculado : s.totalEstimado)}</strong></span>
               {s.tipo === 'pago' && <span className="os-dato">Pago: {s.estadoPago || 'Sin confirmar'}</span>}
             </div>
