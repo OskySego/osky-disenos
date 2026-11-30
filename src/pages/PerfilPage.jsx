@@ -1,4 +1,3 @@
-// src/pages/PerfilPage.jsx
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { sendPasswordResetEmail } from 'firebase/auth';
@@ -8,15 +7,90 @@ import styled from 'styled-components';
 import {
   FiArrowUpRight, FiEdit2, FiLock, FiLogOut,
   FiMail, FiPackage, FiSave, FiSettings, FiShield,
-  FiShoppingBag, FiTag, FiUser, FiX,
+  FiShoppingBag, FiTag, FiTrash2, FiUpload, FiUser, FiX,
 } from 'react-icons/fi';
 import { auth, db } from '../firebase/config';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { ResumenAdmin } from '../components/ResumenAdmin';
 
-// Estilos encapsulados con styled-components: no toca estilos globales.
-// Si algo se corta o se amontona en pantallas chicas, revisar los cortes en 760px y 420px.
+const PESO_MAXIMO_ORIGINAL_BYTES = 4 * 1024 * 1024; // 4 MB
+const TAMANO_AVATAR_PX = 160;
+const LIMITE_BASE64_CHARS = 350000;
+
+// Acepta URLs seguras (https/http/ruta local) o data URLs de imagen generadas localmente.
+const limpiarFotoPerfil = (valor) => {
+  const dato = String(valor ?? '').trim();
+  if (!dato) return '';
+  if (dato.startsWith('data:image/')) {
+    return dato.length <= LIMITE_BASE64_CHARS ? dato : '';
+  }
+  if (dato.startsWith('/')) return dato;
+  try {
+    const parsed = new URL(dato);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? dato : '';
+  } catch {
+    return '';
+  }
+};
+
+// Convierte y comprime la imagen elegida desde la computadora a un avatar cuadrado liviano.
+const procesarArchivoImagen = (archivo) =>
+  new Promise((resolve, reject) => {
+    if (!archivo || !archivo.type.startsWith('image/')) {
+      reject(new Error('Seleccioná un archivo de imagen válido (JPG, PNG o WEBP).'));
+      return;
+    }
+    if (archivo.size > PESO_MAXIMO_ORIGINAL_BYTES) {
+      reject(new Error('La imagen pesa demasiado. Elegí una de hasta 4 MB.'));
+      return;
+    }
+
+    const lector = new FileReader();
+    lector.onerror = () => reject(new Error('No pudimos leer el archivo seleccionado.'));
+    lector.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('No se pudo interpretar la imagen seleccionada.'));
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = TAMANO_AVATAR_PX;
+        canvas.height = TAMANO_AVATAR_PX;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Tu navegador no soporta procesar esta imagen.'));
+          return;
+        }
+
+        // Recorte centrado (cover) para que la foto llene el avatar sin deformarse.
+        const ladoMenor = Math.min(img.width, img.height);
+        const sx = (img.width - ladoMenor) / 2;
+        const sy = (img.height - ladoMenor) / 2;
+
+        ctx.clearRect(0, 0, TAMANO_AVATAR_PX, TAMANO_AVATAR_PX);
+        ctx.drawImage(
+          img,
+          sx,
+          sy,
+          ladoMenor,
+          ladoMenor,
+          0,
+          0,
+          TAMANO_AVATAR_PX,
+          TAMANO_AVATAR_PX,
+        );
+
+        const salida = canvas.toDataURL('image/jpeg', 0.82);
+        if (salida.length > LIMITE_BASE64_CHARS) {
+          reject(new Error('Probá con otra imagen más liviana.'));
+          return;
+        }
+        resolve(salida);
+      };
+      img.src = String(lector.result || '');
+    };
+    lector.readAsDataURL(archivo);
+  });
+
 const Perfil = styled.section`
   width: 100%;
   min-height: 70vh;
@@ -47,9 +121,12 @@ const Perfil = styled.section`
   }
   .op-avatar {
     flex: 0 0 88px; width: 88px; height: 88px; border-radius: 26px;
-    display: grid; place-items: center; font-weight: 900; font-size: 2.6rem;
+    overflow: hidden; display: grid; place-items: center; font-weight: 900; font-size: 2.6rem;
     color: #1e0b36; background: linear-gradient(135deg, #ccff00, #8a2be2);
     box-shadow: 0 0 30px rgba(138,43,226,.35);
+  }
+  .op-avatar img {
+    width: 100%; height: 100%; object-fit: cover; display: block;
   }
   .op-presentacion { flex: 1 1 250px; min-width: 0; }
   .op-presentacion h2 { font-size: clamp(1.3rem, 2.7vw, 2rem); overflow-wrap: anywhere; }
@@ -69,11 +146,50 @@ const Perfil = styled.section`
   .op-dato { padding-block: 14px; border-bottom: 1px solid rgba(222,195,255,.12); }
   .op-dato:last-of-type { border-bottom: 0; }
   .op-etiqueta { display: block; color: #b3a4c7; font-size: .79rem; margin-bottom: 7px; }
+  .op-ayuda-campo { display: block; color: #b9accb; font-size: .75rem; margin-top: 8px; line-height: 1.45; }
   .op-valor { color: #f2f0f7; font-size: .96rem; font-weight: 650; overflow-wrap: anywhere; }
   .op-input {
     width: 100%; min-height: 46px; padding: 11px 13px;
     border: 1px solid rgba(174,124,231,.6); border-radius: 11px;
     background: rgba(15,5,29,.75); color: #fff;
+  }
+  .op-archivo-oculto {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .op-foto-controles {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    margin-top: 6px;
+  }
+  .op-foto-preview {
+    flex: 0 0 60px;
+    width: 60px;
+    height: 60px;
+    border-radius: 18px;
+    overflow: hidden;
+    display: grid;
+    place-items: center;
+    font-weight: 900;
+    font-size: 1.5rem;
+    color: #1e0b36;
+    background: linear-gradient(135deg, #ccff00, #8a2be2);
+  }
+  .op-foto-preview img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .op-foto-acciones {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
   }
   .op-botones { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 17px; }
   .op-btn {
@@ -128,13 +244,15 @@ const Perfil = styled.section`
 `;
 
 export const PerfilPage = () => {
-  // "rol" viene de AuthContext; si un usuario tiene rol "admin" en Firestore pero la UI
-  // no muestra las herramientas de gestión, revisar cómo se lee y asigna ese rol allí.
   const { user, rol, logout } = useAuth();
   const { totalItems } = useCart();
   const navigate = useNavigate();
   const [nombre, setNombre] = useState('');
   const [nombreEditar, setNombreEditar] = useState('');
+  const [fotoUrl, setFotoUrl] = useState('');
+  const [fotoEditar, setFotoEditar] = useState('');
+  const [procesandoFoto, setProcesandoFoto] = useState(false);
+  const [errorFoto, setErrorFoto] = useState(false);
   const [cargando, setCargando] = useState(true);
   const [editando, setEditando] = useState(false);
   const [guardando, setGuardando] = useState(false);
@@ -142,8 +260,6 @@ export const PerfilPage = () => {
   const [cerrandoSesion, setCerrandoSesion] = useState(false);
   const [aviso, setAviso] = useState(null);
 
-  // Busca el documento del usuario en Firestore ("usuarios/{uid}") para leer su nombre.
-  // Si dice que el perfil no existe, revisar que al registrarse se cree ese documento con su UID.
   useEffect(() => {
     if (!user?.uid) return undefined;
     let activo = true;
@@ -151,9 +267,13 @@ export const PerfilPage = () => {
       .then((resultado) => {
         if (!activo) return;
         if (resultado.exists()) {
-          const nombreGuardado = String(resultado.data().nombre ?? '');
+          const datosUsuario = resultado.data();
+          const nombreGuardado = String(datosUsuario.nombre ?? '');
+          const fotoGuardada = limpiarFotoPerfil(datosUsuario.fotoUrl ?? datosUsuario.avatarUrl ?? '');
           setNombre(nombreGuardado);
           setNombreEditar(nombreGuardado);
+          setFotoUrl(fotoGuardada);
+          setFotoEditar(fotoGuardada);
         } else {
           setAviso({ tipo: 'error', texto: 'Tu perfil no existe en Firestore. Consultá al administrador.' });
         }
@@ -166,41 +286,73 @@ export const PerfilPage = () => {
     return () => { activo = false; };
   }, [user?.uid]);
 
-  // Cadena de respaldo para el nombre: Firestore -> displayName de Auth -> parte del email.
   const nombreVisible = nombre.trim() || user?.displayName || user?.email?.split('@')[0] || 'Tu cuenta';
   const inicial = nombreVisible.charAt(0).toLocaleUpperCase('es-AR');
+  const fotoEfectiva = fotoUrl || limpiarFotoPerfil(user?.photoURL);
+  const mostrarFoto = Boolean(fotoEfectiva) && !errorFoto;
+
+  useEffect(() => {
+    setErrorFoto(false);
+  }, [fotoEfectiva]);
+
   const fechaAlta = user?.metadata?.creationTime
     ? new Date(user.metadata.creationTime).toLocaleDateString('es-AR', { month: 'long', year: 'numeric' })
     : 'No disponible';
 
-  const guardarNombre = async (evento) => {
+  const manejarSeleccionArchivo = async (evento) => {
+    const archivo = evento.target.files?.[0];
+    evento.target.value = '';
+    if (!archivo) return;
+
+    setProcesandoFoto(true);
+    setAviso(null);
+    try {
+      const imagenLista = await procesarArchivoImagen(archivo);
+      setFotoEditar(imagenLista);
+      setAviso({ tipo: 'ok', texto: 'Foto lista. Tocá "Guardar cambios" para guardarla en tu perfil.' });
+    } catch (error) {
+      setAviso({ tipo: 'error', texto: error.message || 'No pudimos cargar esa foto.' });
+    } finally {
+      setProcesandoFoto(false);
+    }
+  };
+
+  const guardarPerfil = async (evento) => {
     evento.preventDefault();
-    if (guardando || !user?.uid) return;
+    if (guardando || procesandoFoto || !user?.uid) return;
     const nuevoNombre = nombreEditar.trim();
     if (nuevoNombre.length < 2 || nuevoNombre.length > 80) {
       setAviso({ tipo: 'error', texto: 'El nombre debe tener entre 2 y 80 caracteres.' });
       return;
     }
+
+    const fotoLimpia = limpiarFotoPerfil(fotoEditar);
+    if (fotoEditar.trim() && !fotoLimpia) {
+      setAviso({ tipo: 'error', texto: 'La imagen seleccionada no es válida. Elegí otra o quitá la foto.' });
+      return;
+    }
+
     setGuardando(true);
     setAviso(null);
     try {
-      // Por reglas de seguridad, solo se actualiza el campo "nombre" del documento propio
-      // (no rol, correo ni otros metadatos sensibles).
-      await updateDoc(doc(db, 'usuarios', user.uid), { nombre: nuevoNombre });
+      await updateDoc(doc(db, 'usuarios', user.uid), {
+        nombre: nuevoNombre,
+        fotoUrl: fotoLimpia,
+      });
       setNombre(nuevoNombre);
+      setFotoUrl(fotoLimpia);
+      setFotoEditar(fotoLimpia);
+      setErrorFoto(false);
       setEditando(false);
-      setAviso({ tipo: 'ok', texto: 'Tu nombre se actualizó correctamente.' });
+      setAviso({ tipo: 'ok', texto: 'Tus datos de perfil se actualizaron correctamente.' });
     } catch (error) {
-      // Si falla acá, revisar reglas de Firestore de la colección "usuarios" o conexión.
-      console.error('Error al guardar nombre:', error);
-      setAviso({ tipo: 'error', texto: 'No pudimos guardar el nombre. Verificá tus permisos y conexión.' });
+      console.error('Error al guardar perfil:', error);
+      setAviso({ tipo: 'error', texto: 'No pudimos guardar los cambios. Verificá tus permisos y conexión.' });
     } finally {
       setGuardando(false);
     }
   };
 
-  // Delega el cambio de contraseña al flujo oficial de Firebase Auth por correo.
-  // Si el mail no llega, revisar spam o la plantilla/cuota de correo en Firebase Console.
   const recuperarContrasena = async () => {
     if (!user?.email || enviandoCorreo) return;
     setEnviandoCorreo(true);
@@ -212,12 +364,10 @@ export const PerfilPage = () => {
       console.error('Error al enviar correo de recuperación:', error);
       setAviso({ tipo: 'error', texto: 'No se pudo enviar el correo. Probá nuevamente más tarde.' });
     } finally {
-      setEnviando(false);
+      setEnviandoCorreo(false);
     }
   };
 
-  // Cierra sesión y redirige a la portada; si falla, mantiene "cerrandoSesion" en false
-  // para permitir reintentar.
   const cerrarSesion = async () => {
     if (cerrandoSesion) return;
     setCerrandoSesion(true);
@@ -239,12 +389,23 @@ export const PerfilPage = () => {
         <h1 className="op-titulo">Tu cuenta, <em>a tu manera.</em></h1>
 
         <header className="op-portada">
-          <div className="op-avatar" aria-hidden="true">{inicial}</div>
+          <div className="op-avatar" aria-hidden="true">
+            {mostrarFoto ? (
+              <img
+                src={fotoEfectiva}
+                alt={`Foto de ${nombreVisible}`}
+                width="88"
+                height="88"
+                onError={() => setErrorFoto(true)}
+              />
+            ) : (
+              inicial
+            )}
+          </div>
           <div className="op-presentacion">
             <h2>¡Hola, {nombreVisible}!</h2>
             <p>Bienvenido a tu espacio personal. Administrá tus datos y servicios en un solo lugar.</p>
           </div>
-          {/* Combina FiShield (react-icons) y Badge (react-bootstrap) dentro del estilo de Perfil */}
           <div className="op-rol">
             <FiShield aria-hidden="true" />
             <span>{rol === 'admin' ? 'Administrador' : 'Cliente'}</span>
@@ -265,24 +426,76 @@ export const PerfilPage = () => {
               <h3 id="op-datos-titulo"><FiUser aria-hidden="true" /> Mis datos</h3>
               {!editando && (
                 <button className="op-btn" type="button" disabled={cargando}
-                  onClick={() => { setNombreEditar(nombre); setEditando(true); setAviso(null); }}>
+                  onClick={() => {
+                    setNombreEditar(nombre);
+                    setFotoEditar(fotoUrl);
+                    setEditando(true);
+                    setAviso(null);
+                  }}>
                   <FiEdit2 aria-hidden="true" /> Editar
                 </button>
               )}
             </div>
 
             {editando ? (
-              <form onSubmit={guardarNombre}>
-                <label className="op-etiqueta" htmlFor="op-nombre">Nombre completo</label>
-                <input id="op-nombre" className="op-input" value={nombreEditar}
-                  onChange={(evento) => setNombreEditar(evento.target.value)}
-                  maxLength={80} autoComplete="name" required />
+              <form onSubmit={guardarPerfil}>
+                <div className="op-dato">
+                  <label className="op-etiqueta" htmlFor="op-nombre">Nombre completo</label>
+                  <input id="op-nombre" className="op-input" value={nombreEditar}
+                    onChange={(evento) => setNombreEditar(evento.target.value)}
+                    maxLength={80} autoComplete="name" required />
+                </div>
+
+                <div className="op-dato">
+                  <span className="op-etiqueta">Foto de perfil desde tu computadora</span>
+                  <input
+                    id="op-archivo-foto"
+                    type="file"
+                    accept="image/*"
+                    className="op-archivo-oculto"
+                    onChange={manejarSeleccionArchivo}
+                  />
+                  <div className="op-foto-controles">
+                    <div className="op-foto-preview" aria-hidden="true">
+                      {fotoEditar ? (
+                        <img src={fotoEditar} alt="Vista previa de perfil" width="60" height="60" />
+                      ) : (
+                        inicial
+                      )}
+                    </div>
+                    <div className="op-foto-acciones">
+                      <label htmlFor="op-archivo-foto" className="op-btn">
+                        <FiUpload aria-hidden="true" />
+                        {procesandoFoto ? 'Procesando…' : 'Elegir foto de mi PC'}
+                      </label>
+                      {fotoEditar && (
+                        <button
+                          type="button"
+                          className="op-btn"
+                          onClick={() => setFotoEditar('')}
+                          disabled={guardando || procesandoFoto}
+                        >
+                          <FiTrash2 aria-hidden="true" /> Quitar foto
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <small className="op-ayuda-campo">
+                    Podés elegir una foto de tu computadora (hasta 4 MB). Si no elegís ninguna, se muestra tu inicial.
+                  </small>
+                </div>
+
                 <div className="op-botones">
-                  <button className="op-btn op-btn--lima" type="submit" disabled={guardando}>
+                  <button className="op-btn op-btn--lima" type="submit" disabled={guardando || procesandoFoto}>
                     <FiSave aria-hidden="true" /> {guardando ? 'Guardando…' : 'Guardar cambios'}
                   </button>
-                  <button className="op-btn" type="button" disabled={guardando}
-                    onClick={() => { setNombreEditar(nombre); setEditando(false); setAviso(null); }}>
+                  <button className="op-btn" type="button" disabled={guardando || procesandoFoto}
+                    onClick={() => {
+                      setNombreEditar(nombre);
+                      setFotoEditar(fotoUrl);
+                      setEditando(false);
+                      setAviso(null);
+                    }}>
                     <FiX aria-hidden="true" /> Cancelar
                   </button>
                 </div>
@@ -330,7 +543,6 @@ export const PerfilPage = () => {
           </section>
         </div>
 
-        {/* Bloques exclusivos para cuentas con rol "admin" */}
         {rol === 'admin' && <ResumenAdmin />}
 
         {rol === 'admin' && (
