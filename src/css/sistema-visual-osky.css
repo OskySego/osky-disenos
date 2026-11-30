@@ -759,3 +759,97 @@
     );
   }
 }
+/* ======================================================================
+   OSKY DISEÑOS · TARJETA DE EQUIPO HORIZONTAL ORDENADA (GRID)
+   Foto a la izquierda; nombre, rol y bio apilados a la derecha.
+   ====================================================================== */
+#root .main-footer .team-grid {
+  max-width: 1120px;
+  gap: 20px;
+}
+
+#root .main-footer .team-card {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  grid-template-areas:
+    "avatar name"
+    "avatar role"
+    "avatar bio"
+    "avatar link";
+  align-items: center;
+  justify-items: start;
+  text-align: left;
+  width: min(100%, 540px);
+  padding: 20px 24px;
+  column-gap: 20px;
+  row-gap: 6px;
+}
+
+#root .main-footer .team-avatar-wrapper {
+  grid-area: avatar;
+  align-self: center;
+  width: 76px;
+  height: 76px;
+  margin-bottom: 0;
+}
+
+#root .main-footer .team-name {
+  grid-area: name;
+  margin: 0;
+  font-size: 1.15rem;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+#root .main-footer .team-role {
+  grid-area: role;
+  margin: 2px 0 4px;
+  font-size: .76rem;
+  line-height: 1.2;
+  padding: 4px 12px;
+  white-space: nowrap;
+}
+
+#root .main-footer .team-bio {
+  grid-area: bio;
+  margin: 0;
+  font-size: .88rem;
+  line-height: 1.5;
+  max-width: 44ch;
+}
+
+#root .main-footer .team-link {
+  grid-area: link;
+  margin-top: 6px;
+  font-size: .84rem;
+}
+
+@media (max-width: 600px) {
+  #root .main-footer .team-card {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "avatar"
+      "name"
+      "role"
+      "bio"
+      "link";
+    justify-items: center;
+    text-align: center;
+    padding: 22px 18px;
+    row-gap: 8px;
+  }
+
+  #root .main-footer .team-avatar-wrapper {
+    width: 70px;
+    height: 70px;
+  }
+
+  #root .main-footer .team-name,
+  #root .main-footer .team-role {
+    white-space: normal;
+  }
+
+  #root .main-footer .team-bio {
+    max-width: none;
+  }
+}

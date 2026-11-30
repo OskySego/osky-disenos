@@ -35,6 +35,27 @@ const instante = (fecha) => {
   return Number.isFinite(valor) ? valor : 0;
 };
 
+// Valida que la URL de foto sea segura (https, http o ruta relativa local).
+const limpiarUrlFoto = (valor) => {
+  const url = String(valor ?? '').trim();
+  if (!url) return '';
+  if (url.startsWith('/')) return url;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? url : '';
+  } catch {
+    return '';
+  }
+};
+
+// Obtiene hasta 2 iniciales a partir del nombre para el respaldo visual sin foto.
+const obtenerIniciales = (nombre) => {
+  const partes = String(nombre ?? '').trim().split(/\s+/).filter(Boolean);
+  if (!partes.length) return 'OD';
+  if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
+  return `${partes[0][0]}${partes[partes.length - 1][0]}`.toUpperCase();
+};
+
 // Filtra y normaliza cada documento de Firestore: acepta "calificacion" o "rating"
 // y descarta cualquier reseña que no tenga "publicada: true" o tenga datos incompletos/fuera de rango.
 const normalizarResena = (documento) => {
@@ -55,7 +76,63 @@ const normalizarResena = (documento) => {
     puntuacion,
     servicio: String(datos.servicio ?? '').trim(),
     fecha: datos.fecha ?? null,
+    fotoUrl: limpiarUrlFoto(datos.fotoUrl ?? datos.avatarUrl ?? datos.foto),
   };
+};
+
+// Muestra la foto del cliente si existe y carga bien; si no hay foto o falla,
+// vuelve limpiamente a las iniciales sin romper la tarjeta.
+const AvatarResena = ({ nombre, fotoUrl }) => {
+  const [errorImagen, setErrorImagen] = useState(false);
+
+  useEffect(() => {
+    setErrorImagen(false);
+  }, [fotoUrl]);
+
+  const mostrarFoto = Boolean(fotoUrl) && !errorImagen;
+
+  return (
+    <span
+      aria-hidden="true"
+      style={{
+        flex: '0 0 44px',
+        width: 44,
+        height: 44,
+        borderRadius: '50%',
+        overflow: 'hidden',
+        display: 'grid',
+        placeItems: 'center',
+        background: mostrarFoto
+          ? 'rgba(20, 8, 36, 0.85)'
+          : 'linear-gradient(135deg, rgba(138, 43, 226, 0.42), rgba(217, 119, 87, 0.28))',
+        border: `1.5px solid ${mostrarFoto ? COLOR.lima : 'rgba(204, 255, 0, 0.45)'}`,
+        color: COLOR.lima,
+        fontSize: 13,
+        fontWeight: 800,
+        letterSpacing: '0.04em',
+      }}
+    >
+      {mostrarFoto ? (
+        <img
+          src={fotoUrl}
+          alt={`Foto de ${nombre}`}
+          width="44"
+          height="44"
+          loading="lazy"
+          decoding="async"
+          onError={() => setErrorImagen(true)}
+          style={{
+            width: '100%',
+            height: '100%',
+            objectFit: 'cover',
+            display: 'block',
+          }}
+        />
+      ) : (
+        obtenerIniciales(nombre)
+      )}
+    </span>
+  );
 };
 
 // Combina estrellas llenas en lima y vacías atenuadas; el role="img" con aria-label
@@ -147,31 +224,31 @@ export const ResenasPage = () => {
           marginBottom: 48,
         }}>
           <header style={{ flex: '1 1 500px', minWidth: 'min(100%, 300px)', maxWidth: 820 }}>
-          <p style={{ color: COLOR.lima, fontWeight: 800, letterSpacing: '0.18em', fontSize: 12, marginBottom: 16 }}>
-            CONFIANZA QUE SE CONSTRUYE
-          </p>
-          <h1 style={{
-            color: COLOR.texto,
-            fontSize: 'clamp(2.1rem, 5vw, 4.3rem)',
-            lineHeight: 1.13,
-            letterSpacing: '-0.045em',
-            margin: '0 0 18px',
-            fontWeight: 800,
-          }}>
-            Cada proyecto tiene una <span style={{ color: COLOR.lima }}>historia.</span>
-          </h1>
-          <p style={{ color: COLOR.secundario, fontSize: 'clamp(1rem, 1.8vw, 1.18rem)', lineHeight: 1.75, maxWidth: 690 }}>
-            Nos importa tanto lo que diseñamos como la experiencia de trabajar juntos.
-            Acá compartimos opiniones que nuestros clientes hayan autorizado a publicar.
-          </p>
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, marginTop: 26 }}>
-            <Link className="cta-button main-cta" to="/contacto" style={{ textDecoration: 'none' }}>
-              Contanos tu proyecto
-            </Link>
-            <Link className="cta-button secondary-cta" to="/productos" style={{ textDecoration: 'none' }}>
-              Explorar servicios
-            </Link>
-          </div>
+            <p style={{ color: COLOR.lima, fontWeight: 800, letterSpacing: '0.18em', fontSize: 12, marginBottom: 16 }}>
+              CONFIANZA QUE SE CONSTRUYE
+            </p>
+            <h1 style={{
+              color: COLOR.texto,
+              fontSize: 'clamp(2.1rem, 5vw, 4.3rem)',
+              lineHeight: 1.13,
+              letterSpacing: '-0.045em',
+              margin: '0 0 18px',
+              fontWeight: 800,
+            }}>
+              Cada proyecto tiene una <span style={{ color: COLOR.lima }}>historia.</span>
+            </h1>
+            <p style={{ color: COLOR.secundario, fontSize: 'clamp(1rem, 1.8vw, 1.18rem)', lineHeight: 1.75, maxWidth: 690 }}>
+              Nos importa tanto lo que diseñamos como la experiencia de trabajar juntos.
+              Acá compartimos opiniones que nuestros clientes hayan autorizado a publicar.
+            </p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, marginTop: 26 }}>
+              <Link className="cta-button main-cta" to="/contacto" style={{ textDecoration: 'none' }}>
+                Contanos tu proyecto
+              </Link>
+              <Link className="cta-button secondary-cta" to="/productos" style={{ textDecoration: 'none' }}>
+                Explorar servicios
+              </Link>
+            </div>
           </header>
 
           <div style={{
@@ -293,13 +370,25 @@ export const ResenasPage = () => {
                   <p style={{ color: COLOR.texto, lineHeight: 1.75, margin: 0, overflowWrap: 'anywhere', flex: 1 }}>
                     “{resena.comentario}”
                   </p>
-                  <div style={{ paddingTop: 15, borderTop: '1px solid rgba(242,240,247,0.12)' }}>
-                    <strong style={{ display: 'block', color: COLOR.texto }}>{resena.nombre}</strong>
-                    {(resena.servicio || formatearFecha(resena.fecha)) && (
-                      <span style={{ display: 'block', color: COLOR.secundario, marginTop: 4, fontSize: 13 }}>
-                        {[resena.servicio, formatearFecha(resena.fecha)].filter(Boolean).join(' · ')}
-                      </span>
-                    )}
+                  <div style={{
+                    paddingTop: 15,
+                    borderTop: '1px solid rgba(242,240,247,0.12)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 12,
+                    minWidth: 0,
+                  }}>
+                    <AvatarResena nombre={resena.nombre} fotoUrl={resena.fotoUrl} />
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <strong style={{ display: 'block', color: COLOR.texto, overflowWrap: 'anywhere' }}>
+                        {resena.nombre}
+                      </strong>
+                      {(resena.servicio || formatearFecha(resena.fecha)) && (
+                        <span style={{ display: 'block', color: COLOR.secundario, marginTop: 4, fontSize: 13 }}>
+                          {[resena.servicio, formatearFecha(resena.fecha)].filter(Boolean).join(' · ')}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </article>
               ))}
