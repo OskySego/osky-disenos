@@ -1,8 +1,10 @@
-import { useContext, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { collection, getDocs, query, where } from 'firebase/firestore';
 import { db } from '../firebase/config';
 import { CartContext } from '../context/CartContext';
+import { limpiarUrlFoto } from '../utils/formatters';
+import { usePageMeta } from '../hooks/usePageMeta';
 import '../css/CarritoPremium.css';
 import { CheckoutFinal } from '../components/CheckoutFinal';
 
@@ -16,15 +18,20 @@ const moneda = new Intl.NumberFormat('es-AR', {
 // Si llega algo raro o no numérico, cae en 0 para no romper la vista.
 const dinero = (valor) => moneda.format(Number(valor) || 0);
 
-// Normaliza rutas de imagen y cae en el logo local si la URL viene vacía o rota.
+// Normaliza rutas de imagen (incluyendo rutas locales con "\" o "public/")
+// y cae en el logo local si la URL viene vacía o no es válida.
 const obtenerImagen = (imagen) => {
-  const ruta = typeof imagen === 'string' ? imagen.trim() : '';
-  if (!ruta) return '/img/logo-osky.png';
-  if (/^(https?:\/\/|data:|blob:|\/)/i.test(ruta)) return ruta;
-  return `/${ruta}`;
+  const limpia = limpiarUrlFoto(imagen, { permitirDataImage: true });
+  return limpia || '/img/logo-osky.png';
 };
 
 export const CarritoPage = () => {
+  // Actualiza el título de la pestaña y la meta descripción al entrar al carrito.
+  usePageMeta({
+    title: 'Tu Carrito y Presupuesto',
+    description: 'Revisá los servicios seleccionados, aplicá cupones de descuento y coordiná tu pedido o pago con Osky Diseños.',
+  });
+
   const {
     cart,
     increaseQuantity,
@@ -40,12 +47,34 @@ export const CarritoPage = () => {
   const [validandoCupon, setValidandoCupon] = useState(false);
   const [confirmarVaciar, setConfirmarVaciar] = useState(false);
 
+  const botonVaciarRef = useRef(null);
+
   // Nota: el descuento final también se recalcula en el backend al crear la preferencia
   // de Mercado Pago; acá es orientativo para la UI y el mensaje de WhatsApp.
   const cantidadProductos = cart.reduce((acum, item) => acum + (Number(item.quantity) || 0), 0);
   const descuentoPorcentaje = Number(cuponAplicado?.descuento) || 0;
   const descuento = (totalPrice * descuentoPorcentaje) / 100;
   const total = Math.max(0, totalPrice - descuento);
+
+  // Permite cerrar el modal de confirmación con Escape y devuelve el foco al botón disparador.
+  useEffect(() => {
+    if (!confirmarVaciar) return undefined;
+
+    const manejarTecla = (evento) => {
+      if (evento.key === 'Escape') {
+        setConfirmarVaciar(false);
+        botonVaciarRef.current?.focus();
+      }
+    };
+
+    window.addEventListener('keydown', manejarTecla);
+    return () => window.removeEventListener('keydown', manejarTecla);
+  }, [confirmarVaciar]);
+
+  const cerrarModalVaciar = () => {
+    setConfirmarVaciar(false);
+    botonVaciarRef.current?.focus();
+  };
 
   const quitarCupon = () => {
     setCuponAplicado(null);
@@ -147,7 +176,12 @@ export const CarritoPage = () => {
                   <span className="osky-checkout__eyebrow">SERVICIOS ELEGIDOS</span>
                   <h2>Tu selección <span>({cantidadProductos})</span></h2>
                 </div>
-                <button type="button" className="osky-checkout__vaciar" onClick={() => setConfirmarVaciar(true)}>
+                <button
+                  ref={botonVaciarRef}
+                  type="button"
+                  className="osky-checkout__vaciar"
+                  onClick={() => setConfirmarVaciar(true)}
+                >
                   Vaciar carrito
                 </button>
               </div>
@@ -196,17 +230,28 @@ export const CarritoPage = () => {
             <aside className="osky-checkout__resumen" aria-labelledby="osky-resumen-title">
               <span className="osky-checkout__eyebrow">RESUMEN DE TU PROYECTO</span>
               <h2 id="osky-resumen-title">Tu presupuesto</h2>
-              <div className="osky-checkout__precio-renglon"><span>Subtotal</span><strong>{dinero(totalPrice)}</strong></div>
+              <div className="osky-checkout__precio-renglon">
+                <span>Servicios ({cantidadProductos})</span>
+                <strong>{dinero(totalPrice)}</strong>
+              </div>
               {cuponAplicado && (
                 <div className="osky-checkout__precio-renglon osky-checkout__descuento">
-                  <span>Descuento ({descuentoPorcentaje}%)</span><strong>−{dinero(descuento)}</strong>
+                  <span>Descuento ({descuentoPorcentaje}%)</span>
+                  <strong>−{dinero(descuento)}</strong>
                 </div>
               )}
 
               <form className="osky-checkout__cupon" onSubmit={aplicarCupon}>
                 <label htmlFor="osky-cupon">¿Tenés un cupón de descuento?</label>
                 <div className="osky-checkout__cupon-fila">
-                  <input id="osky-cupon" value={codigoCupon} onChange={(e) => { setCodigoCupon(e.target.value); setErrorCupon(''); }} placeholder="Ej.: OSKY15" disabled={Boolean(cuponAplicado) || validandoCupon} autoComplete="off" />
+                  <input
+                    id="osky-cupon"
+                    value={codigoCupon}
+                    onChange={(e) => { setCodigoCupon(e.target.value); setErrorCupon(''); }}
+                    placeholder="Ej.: OSKY15"
+                    disabled={Boolean(cuponAplicado) || validandoCupon}
+                    autoComplete="off"
+                  />
                   {cuponAplicado ? (
                     <button type="button" onClick={quitarCupon}>Quitar</button>
                   ) : (
@@ -214,7 +259,11 @@ export const CarritoPage = () => {
                   )}
                 </div>
                 {errorCupon && <p className="osky-checkout__error" role="alert">{errorCupon}</p>}
-                {cuponAplicado && <p className="osky-checkout__cupon-ok" role="status">✓ Cupón {cuponAplicado.codigo} aplicado</p>}
+                {cuponAplicado && (
+                  <p className="osky-checkout__cupon-ok" role="status">
+                    ✓ Cupón {cuponAplicado.codigo} aplicado (ahorrás {dinero(descuento)})
+                  </p>
+                )}
               </form>
 
               <div className="osky-checkout__total">
@@ -235,15 +284,15 @@ export const CarritoPage = () => {
         )}
       </div>
 
-      {/* Modal de confirmación para vaciar: cierra solo al hacer clic en el backdrop */}
+      {/* Modal de confirmación para vaciar: cierra al hacer clic en el backdrop o pulsar Escape */}
       {confirmarVaciar && (
-        <div className="osky-checkout__modal-fondo" onMouseDown={(e) => { if (e.target === e.currentTarget) setConfirmarVaciar(false); }}>
+        <div className="osky-checkout__modal-fondo" onMouseDown={(e) => { if (e.target === e.currentTarget) cerrarModalVaciar(); }}>
           <div className="osky-checkout__modal" role="dialog" aria-modal="true" aria-labelledby="osky-confirmar-titulo">
             <span className="osky-checkout__vacio-icono" aria-hidden="true">!</span>
             <h2 id="osky-confirmar-titulo">¿Vaciar tu carrito?</h2>
             <p>Se quitarán todos los servicios seleccionados. Esta acción no se puede deshacer.</p>
             <div className="osky-checkout__modal-botones">
-              <button type="button" onClick={() => setConfirmarVaciar(false)} autoFocus>Cancelar</button>
+              <button type="button" onClick={cerrarModalVaciar} autoFocus>Cancelar</button>
               <button type="button" className="osky-checkout__boton-peligro" onClick={vaciar}>Sí, vaciar</button>
             </div>
           </div>

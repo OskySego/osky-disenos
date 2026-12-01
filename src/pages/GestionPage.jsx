@@ -3,6 +3,8 @@ import { FiLoader } from 'react-icons/fi';
 import { collection, deleteDoc, doc, getDocs } from 'firebase/firestore';
 import { db } from '../firebase/config';
 import { FormularioProducto } from '../components/FormularioProducto';
+import { limpiarUrlFoto } from '../utils/formatters';
+import { usePageMeta } from '../hooks/usePageMeta';
 import '../css/GestionPage.css';
 
 const moneda = new Intl.NumberFormat('es-AR', {
@@ -20,12 +22,24 @@ const formatearPrecio = (valor) => {
 };
 
 // Tolera distintos nombres de campo por si hubo cargas viejas o importaciones distintas
-// en la colección "productos" de Firestore.
-const obtenerImagen = (producto) =>
-  [producto.imagen, producto.imagenUrl, producto.urlImagen, producto.imageUrl]
+// en la colección "productos" de Firestore, y normaliza rutas locales.
+const obtenerImagen = (producto) => {
+  const candidato = [producto.imagen, producto.imagenUrl, producto.urlImagen, producto.imageUrl]
     .find((valor) => typeof valor === 'string' && valor.trim().length > 0);
+  return limpiarUrlFoto(candidato, { permitirDataImage: true });
+};
 
+/**
+ * Panel de administración del catálogo ("/gestion"): permite crear, editar,
+ * filtrar y eliminar productos o servicios almacenados en Firestore.
+ */
 export const GestionPage = () => {
+  // Actualiza el título de la pestaña y la meta descripción en la gestión del catálogo.
+  usePageMeta({
+    title: 'Gestión del Catálogo · Admin',
+    description: 'Administrá servicios, precios, categorías y disponibilidad del catálogo de Osky Diseños.',
+  });
+
   const [productos, setProductos] = useState([]);
   const [productoAEditar, setProductoAEditar] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -308,7 +322,14 @@ export const GestionPage = () => {
                       <div className="gestion-item-imagen">
                         <span aria-hidden="true">✦</span>
                         {/* Si la imagen falla al cargar, se oculta el <img> para que quede visible el ícono de respaldo */}
-                        {imagen && <img src={imagen} alt={`Imagen de ${producto.nombre || 'producto'}`} loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none'; }} />}
+                        {imagen && (
+                          <img
+                            src={imagen}
+                            alt={`Imagen de ${producto.nombre || 'producto'}`}
+                            loading="lazy"
+                            onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                          />
+                        )}
                       </div>
                       <div className="gestion-item-detalle">
                         <span className="gestion-categoria">{producto.categoria || 'Sin categoría'}</span>
@@ -336,7 +357,12 @@ export const GestionPage = () => {
 
       {/* Modal de confirmación antes de borrar en Firestore */}
       {confirmarEliminar && (
-        <div className="gestion-modal-fondo">
+        <div
+          className="gestion-modal-fondo"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && !eliminando) setConfirmarEliminar(null);
+          }}
+        >
           <div className="gestion-modal" role="dialog" aria-modal="true" aria-labelledby="gestion-modal-titulo" aria-describedby="gestion-modal-descripcion">
             <span className="gestion-modal-icono" aria-hidden="true">!</span>
             <h2 id="gestion-modal-titulo">¿Eliminar publicación?</h2>

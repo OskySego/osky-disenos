@@ -1,9 +1,18 @@
 import { Link } from 'react-router-dom';
 import { ItemListContainer } from '../components/ItemListContainer';
+import { usePageMeta } from '../hooks/usePageMeta';
 
-// Vista de catálogo ("/productos"). Mantiene la cabecera y el pie de Layout.jsx
-// y delega toda la consulta a Firestore, filtros y grilla a ItemListContainer.
+/**
+ * Vista de catálogo ("/productos"). Mantiene la cabecera y el pie de Layout.jsx
+ * y delega toda la consulta a Firestore, filtros y grilla a ItemListContainer.
+ */
 export const ProductosPage = () => {
+  // Actualiza el título de la pestaña y la meta descripción al ingresar al catálogo.
+  usePageMeta({
+    title: 'Servicios y Catálogo',
+    description: 'Explorá nuestros servicios de diseño web, identidad visual y piezas para redes. Consultá opciones y armá tu pedido.',
+  });
+
   return (
     <div className="catalogo-premium">
       <section className="catalogo-hero" aria-labelledby="catalogo-titulo">
@@ -41,6 +50,16 @@ export const ProductosPage = () => {
               <span><b aria-hidden="true">✧</b> Diseño personalizado</span>
               <span><b aria-hidden="true">⌁</b> Identidad memorable</span>
               <span><b aria-hidden="true">✦</b> Acompañamiento cercano</span>
+            </div>
+
+            {/* Enlaces complementarios para revisar opiniones o continuar hacia el carrito */}
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, marginTop: 14, fontSize: '0.88rem' }}>
+              <Link to="/resenas" style={{ color: '#CCFF00', fontWeight: 700, textDecoration: 'none' }}>
+                Ver reseñas de clientes →
+              </Link>
+              <Link to="/carrito" style={{ color: 'rgba(242, 240, 247, 0.82)', fontWeight: 600, textDecoration: 'none' }}>
+                Ir a mi carrito
+              </Link>
             </div>
           </div>
 

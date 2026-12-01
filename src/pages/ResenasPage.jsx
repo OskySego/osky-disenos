@@ -2,9 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { collection, getDocs, limit, query, where } from 'firebase/firestore';
 import { db } from '../firebase/config';
+import { limpiarUrlFoto, obtenerIniciales } from '../utils/formatters';
+import { usePageMeta } from '../hooks/usePageMeta';
 
-// Paleta centralizada de la vista: si se ajusta algún color aquí, impacta en
-// tarjetas, bordes, promedio y controles de ordenación de esta página.
+// Paleta centralizada de la vista: impacta en tarjetas, bordes, promedio y controles.
 const COLOR = {
   fondo: '#1E0B36',
   superficie: '#291343',
@@ -16,8 +17,7 @@ const COLOR = {
   borde: 'rgba(138, 43, 226, 0.38)',
 };
 
-// Soporta tanto Timestamps de Firestore (.toDate()) como strings/fechas estándar;
-// devuelve null si la fecha no es válida para no romper el formateo.
+// Formatea Timestamps de Firestore (.toDate()) o fechas estándar en mes y año.
 const formatearFecha = (fecha) => {
   if (!fecha) return null;
   const valor = typeof fecha?.toDate === 'function' ? fecha.toDate() : new Date(fecha);
@@ -25,8 +25,7 @@ const formatearFecha = (fecha) => {
   return new Intl.DateTimeFormat('es-AR', { month: 'long', year: 'numeric' }).format(valor);
 };
 
-// Convierte la fecha a milisegundos para ordenar por antigüedad; devuelve 0 si falta
-// o no es válida para que esos registros queden al final sin generar NaN.
+// Convierte una fecha a milisegundos para ordenar cronológicamente sin generar NaN.
 const instante = (fecha) => {
   if (!fecha) return 0;
   const valor = typeof fecha?.toMillis === 'function'
@@ -35,29 +34,7 @@ const instante = (fecha) => {
   return Number.isFinite(valor) ? valor : 0;
 };
 
-// Valida que la URL de foto sea segura (https, http o ruta relativa local).
-const limpiarUrlFoto = (valor) => {
-  const url = String(valor ?? '').trim();
-  if (!url) return '';
-  if (url.startsWith('/')) return url;
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? url : '';
-  } catch {
-    return '';
-  }
-};
-
-// Obtiene hasta 2 iniciales a partir del nombre para el respaldo visual sin foto.
-const obtenerIniciales = (nombre) => {
-  const partes = String(nombre ?? '').trim().split(/\s+/).filter(Boolean);
-  if (!partes.length) return 'OD';
-  if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
-  return `${partes[0][0]}${partes[partes.length - 1][0]}`.toUpperCase();
-};
-
-// Filtra y normaliza cada documento de Firestore: acepta "calificacion" o "rating"
-// y descarta cualquier reseña que no tenga "publicada: true" o tenga datos incompletos/fuera de rango.
+// Valida y normaliza cada documento de Firestore antes de renderizarlo.
 const normalizarResena = (documento) => {
   const datos = documento.data();
   const puntuacion = Number(datos.calificacion ?? datos.rating);
@@ -74,14 +51,13 @@ const normalizarResena = (documento) => {
     nombre,
     comentario,
     puntuacion,
-    servicio: String(datos.servicio ?? '').trim(),
+    servicio: String(datos.servicio ?? datos.servivio ?? '').trim(),
     fecha: datos.fecha ?? null,
     fotoUrl: limpiarUrlFoto(datos.fotoUrl ?? datos.avatarUrl ?? datos.foto),
   };
 };
 
-// Muestra la foto del cliente si existe y carga bien; si no hay foto o falla,
-// vuelve limpiamente a las iniciales sin romper la tarjeta.
+// Muestra la foto del cliente si existe y carga bien; si falla o no existe, muestra iniciales.
 const AvatarResena = ({ nombre, fotoUrl }) => {
   const [errorImagen, setErrorImagen] = useState(false);
 
@@ -135,8 +111,55 @@ const AvatarResena = ({ nombre, fotoUrl }) => {
   );
 };
 
-// Combina estrellas llenas en lima y vacías atenuadas; el role="img" con aria-label
-// expone la valoración numérica a lectores de pantalla.
+// Tarjetas fantasma mientras se consultan las reseñas en Firestore.
+const SkeletonResenas = () => (
+  <div
+    role="status"
+    aria-live="polite"
+    aria-label="Cargando opiniones publicadas"
+    style={{
+      display: 'grid',
+      gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 310px), 1fr))',
+      gap: 18,
+    }}
+  >
+    {[0, 1, 2].map((item) => (
+      <div
+        key={item}
+        style={{
+          background: 'linear-gradient(155deg, rgba(50,25,78,0.68), rgba(30,11,54,0.85))',
+          border: `1px solid ${COLOR.borde}`,
+          borderRadius: 22,
+          padding: '27px 25px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 14,
+          minHeight: 220,
+        }}
+      >
+        <div style={{ width: 96, height: 14, borderRadius: 999, background: 'rgba(204,255,0,0.16)' }} />
+        <div style={{ width: '95%', height: 14, borderRadius: 8, background: 'rgba(242,240,247,0.12)' }} />
+        <div style={{ width: '82%', height: 14, borderRadius: 8, background: 'rgba(242,240,247,0.12)' }} />
+        <div style={{ width: '64%', height: 14, borderRadius: 8, background: 'rgba(242,240,247,0.10)' }} />
+        <div style={{
+          marginTop: 'auto',
+          paddingTop: 14,
+          borderTop: '1px solid rgba(242,240,247,0.1)',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 12,
+        }}>
+          <div style={{ width: 44, height: 44, borderRadius: '50%', background: 'rgba(138,43,226,0.28)' }} />
+          <div style={{ display: 'grid', gap: 6, flex: 1 }}>
+            <div style={{ width: '48%', height: 13, borderRadius: 6, background: 'rgba(242,240,247,0.16)' }} />
+            <div style={{ width: '34%', height: 11, borderRadius: 6, background: 'rgba(242,240,247,0.10)' }} />
+          </div>
+        </div>
+      </div>
+    ))}
+  </div>
+);
+
 const Estrellas = ({ puntuacion }) => (
   <span role="img" aria-label={`${puntuacion} de 5 estrellas`} style={{ color: COLOR.lima, letterSpacing: '0.12em' }}>
     {'★'.repeat(puntuacion)}<span style={{ color: 'rgba(242,240,247,0.24)' }}>{'★'.repeat(5 - puntuacion)}</span>
@@ -158,14 +181,18 @@ const Beneficio = ({ titulo, texto, simbolo }) => (
 );
 
 export const ResenasPage = () => {
+  // Actualiza el título de la pestaña y la meta descripción al ingresar a Reseñas.
+  usePageMeta({
+    title: 'Reseñas y Experiencias',
+    description: 'Opiniones reales y autorizadas de clientes sobre nuestros servicios de diseño web, branding y diseño digital.',
+  });
+
   const [resenas, setResenas] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState(false);
   const [orden, setOrden] = useState('recientes');
+  const [servicioActivo, setServicioActivo] = useState('todos');
 
-  // Trae hasta 24 reseñas con "publicada == true" desde Firestore ("resenas").
-  // Si no se muestra ninguna reseña válida, revisar que los documentos tengan publicada: true,
-  // nombre, comentario y puntaje entero entre 1 y 5, además de las reglas de lectura públicas.
   useEffect(() => {
     let activo = true;
 
@@ -181,7 +208,6 @@ export const ResenasPage = () => {
         setResenas(respuesta.docs.map(normalizarResena).filter(Boolean));
       })
       .catch((fallo) => {
-        // Si falla acá, revisar reglas de Firestore o configuración en firebase/config.js.
         if (!activo) return;
         console.error('No se pudieron cargar las reseñas publicadas:', fallo);
         setError(true);
@@ -193,13 +219,29 @@ export const ResenasPage = () => {
     return () => { activo = false; };
   }, []);
 
-  // Clona el arreglo antes de ordenar para no mutar el estado "resenas";
-  // desempata por fecha cuando se ordena por mayor valoración.
-  const opinionesOrdenadas = useMemo(() => {
-    return [...resenas].sort((a, b) => orden === 'valoradas'
+  // Extrae los servicios únicos de las reseñas publicadas para armar los filtros.
+  const serviciosDisponibles = useMemo(() => {
+    const setServicios = new Set(
+      resenas.map((r) => r.servicio).filter(Boolean),
+    );
+    return ['todos', ...Array.from(setServicios)];
+  }, [resenas]);
+
+  useEffect(() => {
+    if (!serviciosDisponibles.includes(servicioActivo)) {
+      setServicioActivo('todos');
+    }
+  }, [serviciosDisponibles, servicioActivo]);
+
+  const opinionesFiltradasYOrdenadas = useMemo(() => {
+    const filtradas = servicioActivo === 'todos'
+      ? resenas
+      : resenas.filter((r) => r.servicio === servicioActivo);
+
+    return [...filtradas].sort((a, b) => orden === 'valoradas'
       ? b.puntuacion - a.puntuacion || instante(b.fecha) - instante(a.fecha)
       : instante(b.fecha) - instante(a.fecha));
-  }, [resenas, orden]);
+  }, [resenas, orden, servicioActivo]);
 
   const promedio = resenas.length
     ? resenas.reduce((acumulado, opinion) => acumulado + opinion.puntuacion, 0) / resenas.length
@@ -214,7 +256,6 @@ export const ResenasPage = () => {
       padding: 'clamp(48px, 7vw, 92px) 20px 88px',
     }}>
       <div style={{ maxWidth: 1160, margin: '0 auto' }}>
-        {/* Encabezado de marca con texto a la izquierda y logotipo del fénix */}
         <div style={{
           display: 'flex',
           flexWrap: 'wrap',
@@ -288,11 +329,10 @@ export const ResenasPage = () => {
           <Beneficio simbolo="↗" titulo="Diseño con propósito" texto="Buscamos que cada pieza comunique mejor y resulte útil para tu negocio." />
         </div>
 
-        {/* Listado de reseñas: maneja 4 estados visuales (cargando, error, vacío y con datos) */}
         <section aria-labelledby="titulo-resenas">
           <div style={{
             display: 'flex', alignItems: 'end', justifyContent: 'space-between',
-            gap: 20, flexWrap: 'wrap', marginBottom: 22,
+            gap: 20, flexWrap: 'wrap', marginBottom: 18,
           }}>
             <div>
               <p style={{ color: COLOR.terracota, letterSpacing: '0.14em', fontSize: 12, fontWeight: 800, margin: '0 0 8px' }}>
@@ -307,7 +347,8 @@ export const ResenasPage = () => {
                 {promedio !== null && (
                   <span style={{ fontSize: 14, color: COLOR.secundario }}>
                     <strong style={{ color: COLOR.lima, fontSize: 22 }}>{promedio.toFixed(1).replace('.', ',')}</strong>
-                    {' '}/ 5 · {resenas.length} {resenas.length === 1 ? 'opinión mostrada' : 'opiniones mostradas'}
+                    {' '}/ 5 · {opinionesFiltradasYOrdenadas.length}{' '}
+                    {opinionesFiltradasYOrdenadas.length === 1 ? 'opinión mostrada' : 'opiniones mostradas'}
                   </span>
                 )}
                 <label htmlFor="orden-resenas" style={{ color: COLOR.secundario, fontSize: 14 }}>
@@ -330,10 +371,39 @@ export const ResenasPage = () => {
             )}
           </div>
 
-          {cargando ? (
-            <div role="status" aria-live="polite" style={{ padding: 36, border: `1px solid ${COLOR.borde}`, borderRadius: 20, color: COLOR.secundario }}>
-              Cargando opiniones publicadas...
+          {!cargando && !error && serviciosDisponibles.length > 2 && (
+            <div
+              role="group"
+              aria-label="Filtrar reseñas por servicio"
+              style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 22 }}
+            >
+              {serviciosDisponibles.map((servicio) => {
+                const activa = servicioActivo === servicio;
+                return (
+                  <button
+                    key={servicio}
+                    type="button"
+                    onClick={() => setServicioActivo(servicio)}
+                    style={{
+                      border: `1px solid ${activa ? COLOR.lima : COLOR.borde}`,
+                      borderRadius: 999,
+                      padding: '7px 14px',
+                      fontSize: 12.5,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      background: activa ? COLOR.lima : 'rgba(41, 19, 67, 0.72)',
+                      color: activa ? COLOR.fondo : COLOR.texto,
+                    }}
+                  >
+                    {servicio === 'todos' ? 'Todos los servicios' : servicio}
+                  </button>
+                );
+              })}
             </div>
+          )}
+
+          {cargando ? (
+            <SkeletonResenas />
           ) : error ? (
             <div role="alert" style={{ padding: 32, border: `1px solid ${COLOR.borde}`, borderRadius: 20, background: 'rgba(41,19,67,0.72)' }}>
               <h3 style={{ color: COLOR.texto, marginTop: 0 }}>Las opiniones no están disponibles por el momento</h3>
@@ -342,7 +412,7 @@ export const ResenasPage = () => {
               </p>
               <Link to="/contacto" style={{ color: COLOR.lima, fontWeight: 700 }}>Contactarnos</Link>
             </div>
-          ) : opinionesOrdenadas.length === 0 ? (
+          ) : opinionesFiltradasYOrdenadas.length === 0 ? (
             <div style={{
               border: `1px solid ${COLOR.borde}`, borderRadius: 22, padding: 'clamp(25px, 5vw, 48px)',
               background: 'linear-gradient(125deg, rgba(41,19,67,0.96), rgba(30,11,54,0.92))',
@@ -350,7 +420,7 @@ export const ResenasPage = () => {
               <span aria-hidden="true" style={{ color: COLOR.lima, fontSize: 32 }}>✧</span>
               <h3 style={{ fontSize: '1.45rem', color: COLOR.texto, margin: '12px 0' }}>Muy pronto, experiencias para compartir</h3>
               <p style={{ color: COLOR.secundario, maxWidth: 620, lineHeight: 1.75 }}>
-                Todavía no hay opiniones publicadas. Preferimos mostrar testimonios auténticos
+                Todavía no hay opiniones publicadas para este filtro. Preferimos mostrar testimonios auténticos
                 antes que valoraciones de ejemplo. ¿Trabajaste con nosotros? Escribinos para compartir tu experiencia.
               </p>
               <Link to="/contacto" style={{ display: 'inline-block', color: COLOR.lima, fontWeight: 800, marginTop: 12 }}>
@@ -359,14 +429,13 @@ export const ResenasPage = () => {
             </div>
           ) : (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 310px), 1fr))', gap: 18 }}>
-              {opinionesOrdenadas.map((resena) => (
+              {opinionesFiltradasYOrdenadas.map((resena) => (
                 <article key={resena.id} style={{
                   background: 'linear-gradient(155deg, rgba(50,25,78,0.92), rgba(30,11,54,0.95))',
                   border: `1px solid ${COLOR.borde}`, borderRadius: 22, padding: '27px 25px',
                   display: 'flex', flexDirection: 'column', gap: 15, minWidth: 0,
                 }}>
                   <Estrellas puntuacion={resena.puntuacion} />
-                  {/* overflowWrap: 'anywhere' evita que textos largos o sin espacios rompan el ancho de la tarjeta */}
                   <p style={{ color: COLOR.texto, lineHeight: 1.75, margin: 0, overflowWrap: 'anywhere', flex: 1 }}>
                     “{resena.comentario}”
                   </p>

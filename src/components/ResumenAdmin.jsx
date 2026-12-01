@@ -1,10 +1,14 @@
-// src/components/ResumenAdmin.jsx
 import { useEffect, useState } from 'react';
 import { collection, getCountFromServer, query, where } from 'firebase/firestore';
 import Badge from 'react-bootstrap/Badge';
-import styled from 'styled-components';
+import styled, { keyframes } from 'styled-components';
 import { FiAlertCircle, FiPackage, FiRefreshCw, FiTag, FiUsers } from 'react-icons/fi';
 import { db } from '../firebase/config';
+
+const girar = keyframes`
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+`;
 
 // Estilos encapsulados para el bloque de métricas del panel de administración.
 // Si las tres tarjetas se apilan en una sola columna en pantallas medianas/chicas,
@@ -53,6 +57,7 @@ const Seccion = styled.section`
   }
   .ra-actualizar:focus-visible { outline: 3px solid #ccff00; outline-offset: 3px; }
   .ra-actualizar:disabled { cursor: wait; opacity: .65; }
+  .ra-girando { animation: ${girar} 0.9s linear infinite; }
 
   .ra-grilla {
     display: grid;
@@ -81,7 +86,10 @@ const Seccion = styled.section`
   .ra-fecha { margin-top: 15px; font-size: .78rem; }
 
   @media (max-width: 760px) { .ra-grilla { grid-template-columns: 1fr; } }
-  @media (prefers-reduced-motion: reduce) { .ra-actualizar { transition: none; } }
+  @media (prefers-reduced-motion: reduce) {
+    .ra-actualizar { transition: none; }
+    .ra-girando { animation: none; }
+  }
 `;
 
 // Define el orden exacto de las tarjetas y sus íconos; cada clave debe coincidir
@@ -176,7 +184,8 @@ export const ResumenAdmin = () => {
           <Badge bg="dark" text="light">Admin</Badge>
         </h3>
         <button className="ra-actualizar" type="button" onClick={actualizar} disabled={cargando}>
-          <FiRefreshCw aria-hidden="true" /> {cargando ? 'Consultando…' : 'Actualizar datos'}
+          <FiRefreshCw className={cargando ? 'ra-girando' : undefined} aria-hidden="true" />
+          {cargando ? 'Consultando…' : 'Actualizar datos'}
         </button>
       </div>
 

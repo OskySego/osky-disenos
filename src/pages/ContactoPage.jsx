@@ -1,14 +1,27 @@
 import { useState } from 'react';
 import { FiSend } from 'react-icons/fi';
+import { usePageMeta } from '../hooks/usePageMeta';
 
 // Endpoint externo de Formspree para recibir las consultas sin backend propio.
 // Si en algún momento no llegan mensajes o devuelve 404/403, revisar el ID del formulario
 // en el panel de Formspree y verificar que el dominio esté habilitado allí.
 const FORM_ENDPOINT = 'https://formspree.io/f/xvgwzvnj';
+const MAX_MENSAJE = 3000;
 
+/**
+ * Página de contacto ("/contacto"): permite enviar consultas por Formspree
+ * con feedback accesible, prevención de duplicados y metadatos propios.
+ */
 export const ContactoPage = () => {
+  // Actualiza el título de la pestaña y la meta descripción al entrar a Contacto.
+  usePageMeta({
+    title: 'Contacto y Presupuestos',
+    description: 'Escribinos para consultar por diseño web, identidad visual o piezas gráficas a medida para tu marca.',
+  });
+
   const [enviando, setEnviando] = useState(false);
   const [estado, setEstado] = useState(null);
+  const [longitudMensaje, setLongitudMensaje] = useState(0);
 
   // Envío asíncrono mediante fetch con FormData para evitar recargar la página
   // y poder mostrar feedback visual inline sin perder la navegación de React Router.
@@ -63,6 +76,7 @@ export const ContactoPage = () => {
       }
 
       formulario.reset();
+      setLongitudMensaje(0);
 
       setEstado({
         tipo: 'exito',
@@ -89,15 +103,18 @@ export const ContactoPage = () => {
 
   return (
     <>
-      {/* Encabezado hero: la imagen usa ruta relativa ("img/..."), si falla en subrutas
-          revisar que exista en public/img/osky/fenix-osky.webp */}
+      {/* Encabezado hero con ruta absoluta desde public/ y respaldo al SVG del logo */}
       <section className="hero parallax">
         <div className="hero-content">
           <div className="hero-image-container">
             <img
-              src="img/osky/fenix-osky.webp"
+              src="/img/osky/fenix-osky.webp"
               alt="Logo de Osky Diseños"
               className="hero-main-image"
+              onError={(event) => {
+                event.currentTarget.onerror = null;
+                event.currentTarget.src = '/img/Logo_for_Osky_Diseños.svg';
+              }}
             />
           </div>
           <h1 className="typewriter">Hablemos de tu Proyecto</h1>
@@ -173,10 +190,22 @@ export const ContactoPage = () => {
                 rows={6}
                 required
                 minLength={10}
-                maxLength={3000}
+                maxLength={MAX_MENSAJE}
                 placeholder="Quiero un sitio web para mi emprendimiento..."
                 disabled={enviando}
+                onChange={(evento) => setLongitudMensaje(evento.target.value.length)}
               />
+              <small
+                style={{
+                  display: 'block',
+                  marginTop: 6,
+                  fontSize: '0.78rem',
+                  color: 'rgba(242, 240, 247, 0.72)',
+                  textAlign: 'right',
+                }}
+              >
+                {longitudMensaje} / {MAX_MENSAJE}
+              </small>
             </div>
 
             {/* Anuncio accesible del resultado: usa role="alert" para errores críticos

@@ -13,28 +13,15 @@ import { auth, db } from '../firebase/config';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { ResumenAdmin } from '../components/ResumenAdmin';
+import { limpiarUrlFoto, obtenerIniciales } from '../utils/formatters';
+import { usePageMeta } from '../hooks/usePageMeta';
 
 const PESO_MAXIMO_ORIGINAL_BYTES = 4 * 1024 * 1024; // 4 MB
 const TAMANO_AVATAR_PX = 160;
 const LIMITE_BASE64_CHARS = 350000;
 
-// Acepta URLs seguras (https/http/ruta local) o data URLs de imagen generadas localmente.
-const limpiarFotoPerfil = (valor) => {
-  const dato = String(valor ?? '').trim();
-  if (!dato) return '';
-  if (dato.startsWith('data:image/')) {
-    return dato.length <= LIMITE_BASE64_CHARS ? dato : '';
-  }
-  if (dato.startsWith('/')) return dato;
-  try {
-    const parsed = new URL(dato);
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? dato : '';
-  } catch {
-    return '';
-  }
-};
-
-// Convierte y comprime la imagen elegida desde la computadora a un avatar cuadrado liviano.
+// Procesa una imagen seleccionada desde la computadora del usuario,
+// la recorta centrada a 160x160 px y la comprime a JPEG para guardarla liviana.
 const procesarArchivoImagen = (archivo) =>
   new Promise((resolve, reject) => {
     if (!archivo || !archivo.type.startsWith('image/')) {
@@ -61,7 +48,6 @@ const procesarArchivoImagen = (archivo) =>
           return;
         }
 
-        // Recorte centrado (cover) para que la foto llene el avatar sin deformarse.
         const ladoMenor = Math.min(img.width, img.height);
         const sx = (img.width - ladoMenor) / 2;
         const sy = (img.height - ladoMenor) / 2;
@@ -91,6 +77,7 @@ const procesarArchivoImagen = (archivo) =>
     lector.readAsDataURL(archivo);
   });
 
+// Estilos encapsulados con styled-components para no afectar el CSS global.
 const Perfil = styled.section`
   width: 100%;
   min-height: 70vh;
@@ -121,7 +108,7 @@ const Perfil = styled.section`
   }
   .op-avatar {
     flex: 0 0 88px; width: 88px; height: 88px; border-radius: 26px;
-    overflow: hidden; display: grid; place-items: center; font-weight: 900; font-size: 2.6rem;
+    overflow: hidden; display: grid; place-items: center; font-weight: 900; font-size: 2.2rem;
     color: #1e0b36; background: linear-gradient(135deg, #ccff00, #8a2be2);
     box-shadow: 0 0 30px rgba(138,43,226,.35);
   }
@@ -148,6 +135,13 @@ const Perfil = styled.section`
   .op-etiqueta { display: block; color: #b3a4c7; font-size: .79rem; margin-bottom: 7px; }
   .op-ayuda-campo { display: block; color: #b9accb; font-size: .75rem; margin-top: 8px; line-height: 1.45; }
   .op-valor { color: #f2f0f7; font-size: .96rem; font-weight: 650; overflow-wrap: anywhere; }
+  .op-skeleton-linea {
+    display: inline-block;
+    width: min(220px, 75%);
+    height: 18px;
+    border-radius: 8px;
+    background: rgba(242, 240, 247, 0.14);
+  }
   .op-input {
     width: 100%; min-height: 46px; padding: 11px 13px;
     border: 1px solid rgba(174,124,231,.6); border-radius: 11px;
@@ -176,7 +170,7 @@ const Perfil = styled.section`
     display: grid;
     place-items: center;
     font-weight: 900;
-    font-size: 1.5rem;
+    font-size: 1.4rem;
     color: #1e0b36;
     background: linear-gradient(135deg, #ccff00, #8a2be2);
   }
@@ -232,7 +226,7 @@ const Perfil = styled.section`
     .op-rol { margin-top: 5px; }
   }
   @media (max-width: 420px) {
-    .op-avatar { width: 68px; height: 68px; flex-basis: 68px; border-radius: 20px; font-size: 2rem; }
+    .op-avatar { width: 68px; height: 68px; flex-basis: 68px; border-radius: 20px; font-size: 1.8rem; }
     .op-cabecera { align-items: flex-start; flex-wrap: wrap; }
     .op-btn { width: 100%; }
     .op-pie .op-btn { width: 100%; }
@@ -244,9 +238,16 @@ const Perfil = styled.section`
 `;
 
 export const PerfilPage = () => {
+  // Actualiza el título de la pestaña y la meta descripción al ingresar a Mi Perfil.
+  usePageMeta({
+    title: 'Mi Perfil',
+    description: 'Administrá tus datos personales, foto de perfil, carrito, solicitudes y herramientas de cuenta en Osky Diseños.',
+  });
+
   const { user, rol, logout } = useAuth();
   const { totalItems } = useCart();
   const navigate = useNavigate();
+
   const [nombre, setNombre] = useState('');
   const [nombreEditar, setNombreEditar] = useState('');
   const [fotoUrl, setFotoUrl] = useState('');
@@ -260,16 +261,21 @@ export const PerfilPage = () => {
   const [cerrandoSesion, setCerrandoSesion] = useState(false);
   const [aviso, setAviso] = useState(null);
 
+  // Carga nombre y foto opcional desde el documento del usuario en Firestore ("usuarios/{uid}").
   useEffect(() => {
     if (!user?.uid) return undefined;
     let activo = true;
+
     getDoc(doc(db, 'usuarios', user.uid))
       .then((resultado) => {
         if (!activo) return;
         if (resultado.exists()) {
           const datosUsuario = resultado.data();
           const nombreGuardado = String(datosUsuario.nombre ?? '');
-          const fotoGuardada = limpiarFotoPerfil(datosUsuario.fotoUrl ?? datosUsuario.avatarUrl ?? '');
+          const fotoGuardada = limpiarUrlFoto(
+            datosUsuario.fotoUrl ?? datosUsuario.avatarUrl ?? '',
+            { permitirDataImage: true },
+          );
           setNombre(nombreGuardado);
           setNombreEditar(nombreGuardado);
           setFotoUrl(fotoGuardada);
@@ -283,12 +289,13 @@ export const PerfilPage = () => {
         if (activo) setAviso({ tipo: 'error', texto: 'No pudimos cargar tu nombre. Verificá la conexión e intentá ingresar nuevamente.' });
       })
       .finally(() => { if (activo) setCargando(false); });
+
     return () => { activo = false; };
   }, [user?.uid]);
 
   const nombreVisible = nombre.trim() || user?.displayName || user?.email?.split('@')[0] || 'Tu cuenta';
-  const inicial = nombreVisible.charAt(0).toLocaleUpperCase('es-AR');
-  const fotoEfectiva = fotoUrl || limpiarFotoPerfil(user?.photoURL);
+  const iniciales = obtenerIniciales(nombreVisible, 'TU');
+  const fotoEfectiva = fotoUrl || limpiarUrlFoto(user?.photoURL, { permitirDataImage: true });
   const mostrarFoto = Boolean(fotoEfectiva) && !errorFoto;
 
   useEffect(() => {
@@ -299,6 +306,7 @@ export const PerfilPage = () => {
     ? new Date(user.metadata.creationTime).toLocaleDateString('es-AR', { month: 'long', year: 'numeric' })
     : 'No disponible';
 
+  // Lee la imagen elegida desde la PC del usuario y actualiza la vista previa.
   const manejarSeleccionArchivo = async (evento) => {
     const archivo = evento.target.files?.[0];
     evento.target.value = '';
@@ -317,16 +325,18 @@ export const PerfilPage = () => {
     }
   };
 
+  // Guarda nombre y fotoUrl en el documento propio de Firestore ("usuarios/{uid}").
   const guardarPerfil = async (evento) => {
     evento.preventDefault();
     if (guardando || procesandoFoto || !user?.uid) return;
+
     const nuevoNombre = nombreEditar.trim();
     if (nuevoNombre.length < 2 || nuevoNombre.length > 80) {
       setAviso({ tipo: 'error', texto: 'El nombre debe tener entre 2 y 80 caracteres.' });
       return;
     }
 
-    const fotoLimpia = limpiarFotoPerfil(fotoEditar);
+    const fotoLimpia = limpiarUrlFoto(fotoEditar, { permitirDataImage: true });
     if (fotoEditar.trim() && !fotoLimpia) {
       setAviso({ tipo: 'error', texto: 'La imagen seleccionada no es válida. Elegí otra o quitá la foto.' });
       return;
@@ -399,7 +409,7 @@ export const PerfilPage = () => {
                 onError={() => setErrorFoto(true)}
               />
             ) : (
-              inicial
+              iniciales
             )}
           </div>
           <div className="op-presentacion">
@@ -460,7 +470,7 @@ export const PerfilPage = () => {
                       {fotoEditar ? (
                         <img src={fotoEditar} alt="Vista previa de perfil" width="60" height="60" />
                       ) : (
-                        inicial
+                        iniciales
                       )}
                     </div>
                     <div className="op-foto-acciones">
@@ -481,7 +491,7 @@ export const PerfilPage = () => {
                     </div>
                   </div>
                   <small className="op-ayuda-campo">
-                    Podés elegir una foto de tu computadora (hasta 4 MB). Si no elegís ninguna, se muestra tu inicial.
+                    Podés elegir una foto de tu computadora (hasta 4 MB). Si no elegís ninguna, se muestran tus iniciales.
                   </small>
                 </div>
 
@@ -503,7 +513,13 @@ export const PerfilPage = () => {
             ) : (
               <div className="op-dato">
                 <span className="op-etiqueta">Nombre completo</span>
-                <span className="op-valor">{cargando ? 'Cargando…' : nombreVisible}</span>
+                <span className="op-valor">
+                  {cargando ? (
+                    <span className="op-skeleton-linea" aria-label="Cargando nombre" />
+                  ) : (
+                    nombreVisible
+                  )}
+                </span>
               </div>
             )}
             <div className="op-dato">
@@ -543,6 +559,7 @@ export const PerfilPage = () => {
           </section>
         </div>
 
+        {/* Bloques exclusivos para cuentas con rol "admin" */}
         {rol === 'admin' && <ResumenAdmin />}
 
         {rol === 'admin' && (
